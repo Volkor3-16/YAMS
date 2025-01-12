@@ -1,0 +1,18 @@
+[config]
+
+# Connection Type
+# Can be one of the following: Serial, Tcp, Mqtt
+connection_type = "Tcp"
+
+# Serial Port
+## If connection_type is Serial, use this device to connect
+serial_port = "/dev/something"
+
+# IP Port
+## If connection_type is Tcp, use this ip & port combo to connect
+ip_port = "127.0.0.1:4403"
+
+# MQTT
+## If connection_type is MQTT, use this to connect.
+### TODO!
+
