@@ -1,18 +1,20 @@
-[config]
+[server]
+host = "0.0.0.0"
+port = 8080
 
-# Connection Type
-# Can be one of the following: Serial, Tcp, Mqtt
+[database]
+db_name = "yamm.db"
+
+[logging]
+level = "yamm=debug,rusqlite=debug,meshtastic=debug"
+
+[meshconfig]
+# How should we connect to the meshtastic node? (Tcp, Serial, Mqtt)
 connection_type = "Tcp"
 
-# Serial Port
 ## If connection_type is Serial, use this device to connect
-serial_port = "/dev/something"
+serial_port = "Set this from whatever 'available ports' says."
 
-# IP Port
-## If connection_type is Tcp, use this ip & port combo to connect
-ip_port = "127.0.0.1:4403"
-
-# MQTT
-## If connection_type is MQTT, use this to connect.
-### TODO!
-
+## If connection_type is TCP or MQTT, use this ip & port combo to connect
+ip = "192.168.1.128"
+port = 4403

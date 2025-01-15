@@ -13,12 +13,12 @@
 
 **Y**et **A**nother **M**eshtastic **M**ap
 
-Inspired slightly by MeshInfo.
+Inspired slightly by [MeshInfo](https://github.com/MeshAddicts/meshinfo).
 
 
 ## What it does
 
-- Logs meshtastic broadcasts
+- Logs meshtastic packets
 - Saves them to a database
 - Serves the data to a future GUI
 - Serves the data to a public webpage
@@ -26,8 +26,8 @@ Inspired slightly by MeshInfo.
 ## What it doesn't
 
 - Runs meshtastic
-- Had a GUI (yet)
-- Lets you send messages (yet)
+- Had a GUI (yet?)
+- Lets you send messages (yet?)
 
 ## Installation
 
