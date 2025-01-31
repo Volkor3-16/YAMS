@@ -16,5 +16,5 @@ connection_type = "Tcp"
 serial_port = "Set this from whatever 'available ports' says."
 
 ## If connection_type is TCP or MQTT, use this ip & port combo to connect
-ip = "192.168.1.128"
+ip = "192.168.1.11"
 port = 4403

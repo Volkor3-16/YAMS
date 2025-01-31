@@ -4,20 +4,56 @@ CREATE TABLE MyNodeInfo (
     min_app_version INTEGER NOT NULL
 );
 
+-- Stores the latest node info for each node.
 CREATE TABLE Node (
-    id INTEGER PRIMARY KEY,     -- internal yamm packet numbering
-    num INT,                    -- "node number" wtf does that mean???
-    user_id TEXT,               -- the typical !c6744jd whatever code
+    -- Stuff that's only stored here (ephemeral)
+    num INTEGER PRIMARY KEY,    -- Unique number (mac addr?) for each node. Primary Key
+    user_id TEXT,               -- the typical !c6744jd whatever code (doesn't always show up for bad signal nodes)
+    -- Latest NodeHardwareHistory
     user_lname TEXT,            -- User's Long name
     user_sname TEXT,            -- User's Short name
-    -- mac_addr BLOB            -- Deprecated in 2.1.x, esp32 only.
-    hw_model TEXT,
-    is_licensed INTEGER,
-    role TEXT,
+    hw_model INTEGER,           -- What hardware the node is using
+    is_licensed INTEGER,        -- is the node owned by a HAM?
+    role INTEGER,                  -- What role the node is
+    battery_level INTEGER,      -- Battery level, if it has one
+    voltage REAL,               -- Voltage from the power supply
+    -- Latest NodeGPSHistory
     latitude_i INTEGER,         -- multiply by 1e-7 to get degrees in float.
     longitude_i INTEGER,        -- multiply by 1e-7 to get degrees in float.
     altitude INTEGER,
-    -- time: INTEGER,           -- Disabled, only used for syncing time to note.
+    location_source INTEGER,       -- Where does the location come from?
+    gps_timestamp INTEGER,      -- What time does the gps say it is?
+    altitude_source INTEGER,       -- Where does the altitude come from?
+    pdop INTEGER,               -- Horizontal, Vertical, and Position Dilution of precision, in 1/100 units.
+    hdop INTEGER,
+    vdop INTEGER,
+    gps_accuracy INTEGER,       -- hardware constant in mm, used to calculate true accuracy (default to about 3m)
+    ground_speed INTEGER,       -- in m/s
+    ground_track INTEGER,       -- direction of motion
+    fix_quality INTEGER,        -- GPS Fix (something called NMEA GxGSA Statement)
+    fix_type INTEGER,           -- fix type, whatever that means
+    sats_in_view INTEGER,       -- How many satellites we can see
+    sensor_id INTEGER,          -- Just incase there's multiple gps devices on the node
+    next_update INTEGER,        -- How long until we ask for GPS (in seconds)
+    seq_number INTEGER,         -- Sequence number
+    precision_bits INTEGER,     -- How many bits of GPS precision is broadcast
+    -- Latest NodeRadioHistory
+    snr REAL,                   -- Signal to Noise ratio of this message, measured by receiver
+    last_heard INTEGER,         -- Last time we heard the message
+    channel_utilization REAL,   -- Utilization for the current channel, including well formed TX, RX and malformed RX (aka noise).
+    air_util_tx REAL,           -- Percent of airtime for transmission used within the last hour.
+    channel INTEGER,            -- The local channel we heard the node on.
+    via_mqtt INTEGER,           -- Did we see this node over MQTT instead of LoRA?
+    hops_away INTEGER           -- Number of hops away from us in the network. (0 is direct)
+);
+
+-- This table stores the historical GPS Location for all seen nodes.
+CREATE TABLE NodeGPSHistory (
+    primary_id INTEGER PRIMARY KEY AUTOINCREMENT, -- Incrementing number for each gps packet
+    num INT,                    -- Unique number for each node.
+    latitude_i INTEGER,         -- multiply by 1e-7 to get degrees in float.
+    longitude_i INTEGER,        -- multiply by 1e-7 to get degrees in float.
+    altitude INTEGER,
     location_source TEXT,       -- Where does the location come from?
     gps_timestamp INTEGER,      -- What time does the gps say it is?
     altitude_source TEXT,       -- Where does the altitude come from?
@@ -33,17 +69,38 @@ CREATE TABLE Node (
     sensor_id INTEGER,          -- Just incase there's multiple gps devices on the node
     next_update INTEGER,        -- How long until we ask for GPS (in seconds)
     seq_number INTEGER,         -- Sequence number
-    precision_bits INTEGER,     -- How accurate the position is
+    precision_bits INTEGER      -- How accurate the position is
+);
+
+-- This table stores the historical radio stats for all seen nodes.
+CREATE TABLE NodeRadioHistory (
+    primary_id INTEGER PRIMARY KEY AUTOINCREMENT, -- Incrementing number for each radio packet
+    num INT,                    -- Unique number for each node.
     snr REAL,                   -- Signal to Noise ratio of this message, measured by receiver
-    last_heard INTEGER,         -- Last time we heard the message
-    battery_level INTEGER,      -- Battery level, if it has one
-    voltage REAL,               -- Voltage from the power supply
     channel_utilization REAL,   -- Utilization for the current channel, including well formed TX, RX and malformed RX (aka noise).
     air_util_tx REAL,           -- Percent of airtime for transmission used within the last hour.
     channel INTEGER,            -- The local channel we heard the node on.
     via_mqtt INTEGER,           -- Did we see this node over MQTT instead of LoRA?
     hops_away INTEGER           -- Number of hops away from us in the network. (0 is direct)
 );
+
+-- This table stores the historical hardware stats for all seen nodes.
+CREATE TABLE NodeHardwareHistory (
+    primary_id INTEGER PRIMARY KEY AUTOINCREMENT, -- Incrementing number for each hardware packet
+    num INT,                    -- Unique number for each node.
+    user_lname TEXT,            -- User's Long name
+    user_sname TEXT,            -- User's Short name
+    hw_model TEXT,              -- What hardware the node is using
+    is_licensed INTEGER,        -- is the node owned by a HAM?
+    role TEXT,                  -- What role the node is
+    battery_level INTEGER,      -- Battery level, if it has one
+    voltage REAL                -- Voltage from the power supply
+);
+
+-- This table stores the historical sensor stats for all seen nodes.
+-- (save sensor packets properly here)
+    -- (TODO: figure out what sensor stuff i can save, and how to save it?)
+    -- (I think all of the possible sensors are shown, along with a unknown sensor (add a warning?)
 
 CREATE TABLE Channel (
     channel_index INTEGER PRIMARY KEY,  -- Index of the channel
@@ -285,30 +342,4 @@ CREATE TABLE DetectionSensorConfig (
 CREATE TABLE PaxcounterConfig (
     enabled INTEGER,
     paxcounter_update_interval INTEGER
-);
-
--- MeshPacket Main Table
-CREATE TABLE MeshPacket (
-    primary_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    message_from INTEGER,
-    message_to INTEGER,
-    channel INTEGER,
-    id INTEGER, -- Unique ID for this packet, but not unique enough to use as a primary key, unfortunately.
-    rx_time INTEGER,
-    rx_snr REAL,
-    hop_limit INTEGER,
-    want_ack INTEGER,
-    priority INTEGER,
-    rx_rssi INTEGER,
-    delayed INTEGER,
-    via_mqtt INTEGER,
-    hop_start INTEGER,
-    variant_payload_id INTEGER,
-    FOREIGN KEY (variant_payload_id) REFERENCES VariantPayload(variant_id)
-);
-
--- VariantPayload Table
-CREATE TABLE VariantPayload (
-    variant_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    
 );

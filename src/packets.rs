@@ -61,8 +61,8 @@ pub fn parse(message: &FromRadio) -> bool {
 
 fn parse_packet(packet: &MeshPacket) {
     // Handle packet data
-    debug!("Parsing MeshPacket Packet: {:#?}", &packet);
-    todo!()
+    error!("Unhandled MeshPacket Packet: {:#?}", &packet);
+    
 }
 
 fn parse_myinfo(packet: &MyNodeInfo) {
@@ -72,8 +72,12 @@ fn parse_myinfo(packet: &MyNodeInfo) {
 
 fn parse_nodeinfo(node_info: &NodeInfo) {
     // Handle NodeInfo data
-    debug!("Parsing MyNodeInfo Packet: {:#?}", &node_info);
+    debug!("Parsing NodeInfo Packet: {:?}", &node_info);
     let _ = Database::update_nodeinfo(node_info);
+    // Save History for this nodeinfo packet
+    let _ = Database::add_gps_history_nodeinfo(node_info);
+    let _ = Database::add_radio_history_nodeinfo(node_info);
+    let _ = Database::add_hardware_history_nodeinfo(node_info);
 }
 
 fn parse_config(config: &Config) {
@@ -164,7 +168,6 @@ fn parse_channel_info(channel_info: &Channel) {
 }
 
 fn parse_queue_info(queue_info: &QueueStatus) {
-    debug!("Parsing Queue Packet: {:#?}", &queue_info);
+    error!("Unhandled Queue Packet: {:#?}", &queue_info);
     // Handle QueueInfo data
-    todo!()
 }

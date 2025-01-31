@@ -1,0 +1,2 @@
+- Node table shouldn't contain any node info (or perhaps just reference the latest?)
+    - especially since we gotta save SNR/position/whaver statistics long term!

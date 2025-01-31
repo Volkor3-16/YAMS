@@ -9,7 +9,7 @@ use rusqlite_migration::{Migrations, M};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, info};
 use lazy_static::lazy_static;
-use meshtastic::protobufs::{Channel, MyNodeInfo, NodeInfo};
+use meshtastic::protobufs::{Channel, DeviceMetrics, MyNodeInfo, NodeInfo, Position, User};
 
 use crate::CONFIG;
 
@@ -135,6 +135,7 @@ impl Database {
                 node_info.hops_away
             ]
         )?;
+
         debug!("Saved NodeInfo to database");
         Ok(true)
     }
@@ -271,7 +272,6 @@ impl Database {
         debug!("Saved NetworkConfig to database");
         Ok(true)
     }
-
 
     pub fn update_display_config(config: &DisplayConfig) -> Result<bool> {
         let db = Database::open().expect("Failure to open database");
@@ -553,7 +553,7 @@ impl Database {
 
     pub fn update_remotehardware_config(config: &RemoteHardwareConfig) -> Result<bool> {
         let db = Database::open().expect("Failure to open database");
-        let serialized_pins = bincode::serialize(&config.available_pins).unwrap_or(Vec::new());
+        let serialized_pins = bincode::serialize(&config.available_pins).unwrap_or_default();
         db.conn.execute(
             "INSERT INTO RemoteHardwareConfig (
                 enabled, allow_undefined_pin_access, available_pins
@@ -648,4 +648,184 @@ impl Database {
         debug!("Saved PaxcounterConfig to database");
         Ok(true)
     }
+
+    /// adds a new entry to the historical database for a NodeInfo Packet.
+    pub fn add_gps_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
+        // Open DB
+        let db = Database::open().expect("Failure to open database");
+
+        // Add GPS History
+        db.conn.execute(
+            "INSERT INTO NodeGPSHistory (
+                num, latitude_i, longitude_i, altitude, location_source, gps_timestamp, 
+                altitude_source, pdop, hdop, vdop, gps_accuracy, ground_speed, 
+                ground_track, fix_quality, fix_type, sats_in_view, sensor_id, 
+                next_update, seq_number, precision_bits
+            ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
+                ?15, ?16, ?17, ?18, ?19
+            )",
+            rusqlite::params![
+                node_info.num,
+                node_info.position.as_ref().map(|position| position.latitude_i),
+                node_info.position.as_ref().map(|position| position.longitude_i),
+                node_info.position.as_ref().map(|position| position.altitude),
+                node_info.position.as_ref().map(|position| position.location_source),
+                node_info.position.as_ref().map(|position| position.timestamp),
+                node_info.position.as_ref().map(|position| position.altitude_source),
+                node_info.position.as_ref().map(|position| position.pdop),
+                node_info.position.as_ref().map(|position| position.hdop),
+                node_info.position.as_ref().map(|position| position.vdop),
+                node_info.position.as_ref().map(|position| position.gps_accuracy),
+                node_info.position.as_ref().map(|position| position.ground_speed),
+                node_info.position.as_ref().map(|position| position.ground_track),
+                node_info.position.as_ref().map(|position| position.fix_quality),
+                node_info.position.as_ref().map(|position| position.fix_type),
+                node_info.position.as_ref().map(|position| position.sats_in_view),
+                node_info.position.as_ref().map(|position| position.sensor_id),
+                node_info.position.as_ref().map(|position| position.next_update),
+                node_info.position.as_ref().map(|position| position.seq_number),
+                node_info.position.as_ref().map(|position| position.precision_bits)
+            ]
+        )?;
+
+
+        debug!("Added more gps history for {}", node_info.num);
+        Ok(true)
+    }
+
+    /// Adds a new radio history entry derived from a nodeinfo packet.
+    pub fn add_radio_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
+        // Open DB
+        let db = Database::open().expect("Failure to open database");
+
+        // Add GPS History
+        db.conn.execute(
+            "INSERT INTO NodeRadioHistory (
+                num, snr, channel_utilization, air_util_tx, channel, via_mqtt, hops_away
+            ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7
+            )",
+            rusqlite::params![
+                node_info.num,
+                node_info.snr,
+                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.channel_utilization),
+                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.air_util_tx),
+                node_info.channel,
+                node_info.via_mqtt,
+                node_info.hops_away
+            ]
+        )?;
+
+
+        debug!("Added more radio history for {}", node_info.num);
+        Ok(true)
+    }
+
+    /// Adds a new radio history entry derived from a nodeinfo packet.
+    pub fn add_hardware_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
+
+        // Open DB
+        let db = Database::open().expect("Failure to open database");
+
+        // Add GPS History
+        db.conn.execute(
+            "INSERT INTO NodeHardwareHistory (
+                num, user_lname, user_sname, hw_model, is_licensed, role, battery_level, voltage
+            ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+            )",
+            rusqlite::params![
+                node_info.num,
+                node_info.user.as_ref().map(|user| user.long_name.clone()),
+                node_info.user.as_ref().map(|user| user.short_name.clone()),
+                node_info.user.as_ref().map(|user| user.hw_model),
+                node_info.user.as_ref().map(|user| user.is_licensed),
+                node_info.user.as_ref().map(|user| user.role),
+                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.battery_level),
+                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.voltage),
+            ]
+        )?;
+
+        debug!("Added more hardware history for {}", node_info.num);
+        Ok(true)
+    }
+
+    /// Returns a list of all nodes and their current info.
+    pub fn read_node_list() -> Result<Vec<NodeInfo>> {
+        let db = Database::open().expect("Failure to open database for reading");
+
+        let mut stmt = db.conn.prepare("SELECT num, user_id, user_lname, user_sname, 
+                                        hw_model, is_licensed, role, battery_level, 
+                                        voltage, latitude_i, longitude_i, altitude, 
+                                        location_source, gps_timestamp, altitude_source, 
+                                        pdop, hdop, vdop, gps_accuracy, ground_speed, 
+                                        ground_track, fix_quality, fix_type, sats_in_view, 
+                                        sensor_id, next_update, seq_number, precision_bits, 
+                                        snr, last_heard, channel_utilization, air_util_tx, 
+                                        channel, via_mqtt, hops_away FROM Node")?;
+
+        // For each node in the query, map to NodeInfo struct
+        let node_iter = stmt.query_map([], |row| {
+            Ok(NodeInfo {
+                num: row.get(0)?,
+                user: {
+                    Some(User {
+                        id: row.get(1).unwrap_or("NULL".to_owned()),
+                        long_name: row.get(2).unwrap_or("NULL".to_owned()),
+                        short_name: row.get(3).unwrap_or("NULL".to_owned()),
+                        macaddr: vec![],
+                        hw_model: row.get(4).unwrap_or_default(),
+                        is_licensed: row.get(5).unwrap_or(false),
+                        role: row.get(6).unwrap_or_default(),
+                    })
+                },
+                position: {
+                    Some(Position {
+                        latitude_i: row.get(9).unwrap_or(0),
+                        longitude_i: row.get(10).unwrap_or(0),
+                        altitude: row.get(11).unwrap_or(0),
+                        time: 0,
+                        location_source: row.get(12).unwrap_or_default(),
+                        altitude_source: row.get(14).unwrap_or_default(),
+                        timestamp: row.get(13).unwrap_or(0),
+                        timestamp_millis_adjust: 0,
+                        altitude_hae: 0,
+                        altitude_geoidal_separation: 0,
+                        pdop: row.get(15).unwrap_or(0),
+                        hdop: row.get(16).unwrap_or(0),
+                        vdop: row.get(17).unwrap_or(0),
+                        gps_accuracy: row.get(18).unwrap_or(0),
+                        ground_speed: row.get(19).unwrap_or(0),
+                        ground_track: row.get(20).unwrap_or(0),
+                        fix_quality: row.get(21).unwrap_or(0),
+                        fix_type: row.get(22).unwrap_or(0),
+                        sats_in_view: row.get(23).unwrap_or(0),
+                        sensor_id: row.get(24).unwrap_or(0),
+                        next_update: row.get(25).unwrap_or(0),
+                        seq_number: row.get(26).unwrap_or(0),
+                        precision_bits: row.get(27).unwrap_or(0),
+                    })
+                },
+                snr: row.get(28)?,
+                last_heard: row.get(29)?,
+                device_metrics: {
+                    Some(DeviceMetrics {
+                        battery_level: row.get(7).unwrap_or(101),
+                        voltage: row.get(8).unwrap_or(0.0),
+                        channel_utilization: row.get(30).unwrap_or(0.0),
+                        air_util_tx: row.get(31).unwrap_or(0.0),
+                    })
+                },
+                channel: row.get(32)?,
+                via_mqtt: row.get(33)?,
+                hops_away: row.get(34)?,
+            })
+        })?;
+
+        let nodes: Result<Vec<NodeInfo>> = node_iter.collect();
+        //debug!("Nodes from DB: {:?}", nodes);
+        nodes
+    }
+
 }
