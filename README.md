@@ -24,6 +24,7 @@ This project serves as all that + a full historical backend of a meshtastic netw
 - Logs meshtastic packets
 - Saves them to a database
 - Shows nodes in a ugly egui frontend
+  - Shows distance to the connected node
 
 ## What it doesn't (currently)
 Rough order of how much I want to add support.
@@ -44,7 +45,6 @@ Rough order of how much I want to add support.
   - [ ] Can we show the potential nodes that don't have GPS?
   - [ ] Can we use heard traceroutes to map out neighbours in the mesh?
     - Can we send out some traceroutes every few hours to map it if we don't? (some people don't like meshsense for this reason)
-- [ ] calculate distance to 'collector node'
 - [ ] Generates a nice public dashboard (static http, once every hour?)
 - Supports anything other than TCP Connection.
   - [ ] Bluetooth (how? wtf? i hate bluetooth!)
