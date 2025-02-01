@@ -30,6 +30,9 @@ Rough order of how much I want to add support.
 
 - [ ] Shows Historical Data as a nice graph
   - [ ] SNR (both individual neighbours and overall)
+    - RSSI is done per packet, instead of in nodeinfo. this seems... clunky.
+    - We're gonna have to log packets coming directly from neighbours, and store the rssi. it seems like that might be the only way to actually get neighbours?
+    - potentially show helpful guides on why each node is bad quality. (https://sensing-labs.com/f-a-q/a-good-radio-level/) ?
   - [ ] Messages per day?
   - [ ] Number of Nodes seen
   - [ ] Channel Util
@@ -41,6 +44,7 @@ Rough order of how much I want to add support.
   - [ ] Can we show the potential nodes that don't have GPS?
   - [ ] Can we use heard traceroutes to map out neighbours in the mesh?
     - Can we send out some traceroutes every few hours to map it if we don't? (some people don't like meshsense for this reason)
+- [ ] calculate distance to 'collector node'
 - [ ] Generates a nice public dashboard (static http, once every hour?)
 - Supports anything other than TCP Connection.
   - [ ] Bluetooth (how? wtf? i hate bluetooth!)

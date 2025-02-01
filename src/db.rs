@@ -9,7 +9,7 @@ use rusqlite_migration::{Migrations, M};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, info};
 use lazy_static::lazy_static;
-use meshtastic::protobufs::{Channel, DeviceMetrics, MyNodeInfo, NodeInfo, Position, User};
+use meshtastic::protobufs::{Channel, Data, DeviceMetrics, MeshPacket, MyNodeInfo, NodeInfo, Position, User};
 
 use crate::CONFIG;
 
@@ -828,4 +828,175 @@ impl Database {
         nodes
     }
 
+    pub fn read_home_node() -> Result<NodeInfo, rusqlite::Error> {
+        let db = Database::open().expect("Failure to open database for reading");
+
+        let mut stmt = db.conn.prepare("SELECT num, user_id, user_lname, user_sname, 
+                                        hw_model, is_licensed, role, battery_level, 
+                                        voltage, latitude_i, longitude_i, altitude, 
+                                        location_source, gps_timestamp, altitude_source, 
+                                        pdop, hdop, vdop, gps_accuracy, ground_speed, 
+                                        ground_track, fix_quality, fix_type, sats_in_view, 
+                                        sensor_id, next_update, seq_number, precision_bits, 
+                                        snr, last_heard, channel_utilization, air_util_tx, 
+                                        channel, via_mqtt, hops_away 
+                                        FROM Node
+                                        WHERE num = (SELECT my_node_num FROM MyNodeInfo)")?;
+
+        
+
+        // If needed, handle the result using pattern matching or further processing
+        stmt.query_row([], |row| {
+            Ok(NodeInfo {
+                num: row.get(0)?,
+                user: Some(User {
+                    id: row.get(1).unwrap_or("NULL".to_owned()),
+                    long_name: row.get(2).unwrap_or("NULL".to_owned()),
+                    short_name: row.get(3).unwrap_or("NULL".to_owned()),
+                    macaddr: vec![],
+                    hw_model: row.get(4).unwrap_or_default(),
+                    is_licensed: row.get(5).unwrap_or(false),
+                    role: row.get(6).unwrap_or_default(),
+                }),
+                position: Some(Position {
+                    latitude_i: row.get(9).unwrap_or(0),
+                    longitude_i: row.get(10).unwrap_or(0),
+                    altitude: row.get(11).unwrap_or(0),
+                    time: 0,
+                    location_source: row.get(12).unwrap_or_default(),
+                    altitude_source: row.get(14).unwrap_or_default(),
+                    timestamp: row.get(13).unwrap_or(0),
+                    timestamp_millis_adjust: 0,
+                    altitude_hae: 0,
+                    altitude_geoidal_separation: 0,
+                    pdop: row.get(15).unwrap_or(0),
+                    hdop: row.get(16).unwrap_or(0),
+                    vdop: row.get(17).unwrap_or(0),
+                    gps_accuracy: row.get(18).unwrap_or(0),
+                    ground_speed: row.get(19).unwrap_or(0),
+                    ground_track: row.get(20).unwrap_or(0),
+                    fix_quality: row.get(21).unwrap_or(0),
+                    fix_type: row.get(22).unwrap_or(0),
+                    sats_in_view: row.get(23).unwrap_or(0),
+                    sensor_id: row.get(24).unwrap_or(0),
+                    next_update: row.get(25).unwrap_or(0),
+                    seq_number: row.get(26).unwrap_or(0),
+                    precision_bits: row.get(27).unwrap_or(0),
+                }),
+                snr: row.get(28)?,
+                last_heard: row.get(29)?,
+                device_metrics: Some(DeviceMetrics {
+                    battery_level: row.get(7).unwrap_or(101),
+                    voltage: row.get(8).unwrap_or(0.0),
+                    channel_utilization: row.get(30).unwrap_or(0.0),
+                    air_util_tx: row.get(31).unwrap_or(0.0),
+                }),
+                channel: row.get(32)?,
+                via_mqtt: row.get(33)?,
+                hops_away: row.get(34)?,
+            })
+        })
+    }
+
+    /// Check for the existence of a MeshPacket with the same data
+    pub fn check_meshpacket_dupe(pv_data: &Option<Vec<u8>>) -> Result<bool> {
+        let db = Database::open().expect("Failure to open database");
+        let mut stmt = db.conn.prepare("SELECT COUNT(1)
+                                        FROM MeshPacket
+                                        WHERE data = ?1")?;
+        let exists = stmt.query_row([&pv_data], |row| row.get::<_, i64>(0))? > 0;
+        Ok(exists)
+    }
+
+    /// Add a new meshpacket entry into the db.
+    pub fn add_meshpacket(packet: &MeshPacket) -> Result<bool> {
+        let db = Database::open().expect("Failure to open database");
+
+        // Initialise default pv's
+        let mut pv_status: Option<i32> = None;
+        let mut pv_portnum: Option<i32> = None;
+        let mut pv_data: Option<Vec<u8>> = None;
+        let mut pv_want_response: Option<bool> = None;
+        let mut pv_dest: Option<u32> = None;
+        let mut pv_source: Option<u32> = None;
+        let mut pv_request_id: Option<u32> = None;
+        let mut pv_reply_id: Option<u32> = None;
+        let mut pv_emoji: Option<u32> = None;
+
+        // Can we handle the payload variant? is it empty? encrypted? decoded?
+        if packet.payload_variant.is_none() {
+            // if None, use defaults we set above!
+        }
+
+        if packet.payload_variant.is_some() {
+            match packet.payload_variant.clone().unwrap() {
+                meshtastic::protobufs::mesh_packet::PayloadVariant::Decoded(data) => {
+                    // decoded packet, update pv values
+                    pv_status = Some(1);
+                    pv_portnum = Some(data.portnum);
+                    pv_data = Some(data.payload);
+                    pv_want_response = Some(data.want_response);
+                    pv_dest = Some(data.dest);
+                    pv_source = Some(data.source);
+                    pv_request_id = Some(data.request_id);
+                    pv_reply_id = Some(data.reply_id);
+                    pv_emoji = Some(data.emoji);
+                },
+                meshtastic::protobufs::mesh_packet::PayloadVariant::Encrypted(items) => {
+                    // encrypted packet, update some pv values
+                    pv_status = Some(2);
+                    pv_data = Some(items);
+                },
+            }
+        }
+
+        // WAIT! hold on! have we heard this packet before?
+        // Unfortunately there's no "original sender" thing that I can see, so fuck it
+        // check the db for duplicate pv_data's
+        if Self::check_meshpacket_dupe(&pv_data).unwrap_or(false) {
+            // Packet is a duplicate, lets skip it!
+            debug!("Skipping duplicate MeshPacket {}", packet.from);
+            Ok(false)
+        } else {
+            // Add MeshPacket
+            db.conn.execute(
+                "INSERT INTO MeshPacket (
+                    packet_from, packet_to, channel, id, 
+                    rx_time, rx_snr, hop_limt, want_ack, 
+                    priority, rx_rssi, via_mqtt, hop_start, 
+                    pv_status, pv_portnum, pv_data, pv_want_response, 
+                    pv_dest, pv_source, pv_request_id, pv_reply_id, 
+                    pv_emoji             
+                ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
+                    ?15, ?16, ?17, ?18, ?19, ?20, ?21
+                )",
+                rusqlite::params![
+                    packet.from,
+                    packet.to,          // 4294967295 = 0xFFFFFFFF = Everyone / Unknown
+                    packet.channel,
+                    packet.id,
+                    packet.rx_time,
+                    packet.rx_snr,
+                    packet.hop_limit,
+                    packet.want_ack,
+                    packet.priority,
+                    packet.rx_rssi,
+                    packet.via_mqtt,
+                    packet.hop_start,
+                    pv_status,
+                    pv_portnum,
+                    pv_data,
+                    pv_want_response,
+                    pv_dest,
+                    pv_source,
+                    pv_request_id,
+                    pv_reply_id,
+                    pv_emoji
+                ]
+            )?;
+            debug!("Added new MeshPacket from {}", packet.from);
+            Ok(true)
+        }
+    }
 }

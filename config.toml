@@ -18,3 +18,9 @@ serial_port = "Set this from whatever 'available ports' says."
 ## If connection_type is TCP or MQTT, use this ip & port combo to connect
 ip = "192.168.1.11"
 port = 4403
+
+
+[gui]
+# Should we show units in metric, or idiot american?
+# Supported: Centimeters, Meters, Kilometers, Inches, Feet, Yards, Miles,
+units = "Kilometers"

@@ -1,3 +1,4 @@
+use longitude::DistanceUnit;
 use serde::Deserialize;
 
 /// Holds the individual config segments.
@@ -7,6 +8,7 @@ pub struct AppConfig {
     pub database: DatabaseConfig,
     pub logging: LoggingConfig,
     pub meshconfig: MeshConfig,
+    pub gui: GuiConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -46,6 +48,12 @@ pub enum ConnectionType {
 }
 
 
+/// Holds the config for the GUI
+#[derive(Debug, Clone, Deserialize)]
+pub struct GuiConfig {
+    pub units: String
+}
+
 // Defaults
 
 impl Default for ServerConfig {
@@ -80,6 +88,14 @@ impl Default for MeshConfig {
             serial_port: None,
             ip: "192.168.1.2".to_string(),
             port: 4403,
+        }
+    }
+}
+
+impl Default for GuiConfig {
+    fn default() -> Self {
+        Self {
+            units: "Kilometers".to_string()
         }
     }
 }

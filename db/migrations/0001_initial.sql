@@ -343,3 +343,32 @@ CREATE TABLE PaxcounterConfig (
     enabled INTEGER,
     paxcounter_update_interval INTEGER
 );
+
+-- MeshPacket tables
+-- This table stores every single MeshPacket sent over the radio.
+-- Since this can contain a Payload_variant, we need to handle all of the following types
+-- https://docs.rs/meshtastic/latest/meshtastic/protobufs/enum.PortNum.html
+CREATE TABLE MeshPacket (
+    primary_id INTEGER PRIMARY KEY AUTOINCREMENT,   -- internal db packet number
+    packet_from INTEGER,                            -- sending node number
+    packet_to INTEGER,                              -- the (immediate) destination
+    channel INTEGER,                                -- what channel was this sent on, however it's a device specific set
+    id INTEGER,                                     -- 'unique' id for the packet, only unique per sender, and for ~10 mins
+    rx_time INTEGER,                                -- unixtime packet was received, not sent over radio
+    rx_snr INTEGER,                                 -- radio quality @ time of rx, not sent over radio
+    hop_limt INTEGER,                               -- n hops allowed, 0 is direct neighbours only
+    want_ack INTEGER,                               -- does the sender want ack on arrival of destination?
+    priority INTEGER,                               -- how important it is in the network
+    rx_rssi INTEGER,                                -- rssi of packet, not sent over radio
+    via_mqtt INTEGER,                               -- did it pass over mqtt at any point?
+    hop_start INTEGER,                              -- what was the hop limit at tx?
+    pv_status INTEGER,                              -- NULL = No payload, 1 = decoded, 2 = encrypted
+    pv_portnum INTEGER,                             -- what type of data we're sending
+    pv_data BLOB,                                   -- the data we're sending.
+    pv_want_response INTEGER,                       -- ask the reipient to respond
+    pv_dest INTEGER,                                -- the addr of the destination
+    pv_source INTEGER,                              -- the original sender node, only used for reliable multihop pkt
+    pv_request_id INTEGER,                          -- used for routing or responses, original msg id
+    pv_reply_id INTEGER,                            -- is the payload a reply to a previous message?
+    pv_emoji INTEGER                                -- is the payload an emoji?
+);

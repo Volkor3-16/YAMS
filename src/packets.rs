@@ -2,7 +2,8 @@ use std::path::Path;
 
 use config::device_config;
 use from_radio::PayloadVariant;
-use meshtastic::protobufs::*;
+use log::info;
+use meshtastic::protobufs::{config::device_config::Role, *};
 use tracing::{debug, error};
 
 use crate::db::Database;
@@ -15,8 +16,8 @@ pub fn parse(message: &FromRadio) -> bool {
     match message.payload_variant {
         // A normal message
         Some(PayloadVariant::Packet(ref packet)) => {
-            debug!("New Message Packet!");
-            parse_packet(packet);
+            debug!("New MeshPacket!");
+            parse_meshpacket(packet);
         },
         // Information about the local node
         Some(PayloadVariant::MyInfo(ref info)) => {
@@ -59,14 +60,19 @@ pub fn parse(message: &FromRadio) -> bool {
     true
 }
 
-fn parse_packet(packet: &MeshPacket) {
+fn parse_meshpacket(packet: &MeshPacket) {
     // Handle packet data
-    error!("Unhandled MeshPacket Packet: {:#?}", &packet);
-    
+    debug!("Parsing MeshPacket Packet: {:?}", &packet);
+    let _ = Database::add_meshpacket(packet);
+
+    // I don't think we can, but imagine if meshtastic added the "last hop node"
+    // so we can figure out at least who im actively receiving from, and figure out their
+    // signal strength without brute forcing and sending/waiting for other packets.
+    // because I'd love to be able to update 0 hop nodes snr/rssi from here, but I have to let it g
 }
 
 fn parse_myinfo(packet: &MyNodeInfo) {
-    debug!("Parsing MyNodeInfo Packet: {:#?}", &packet);
+    debug!("Parsing MyNodeInfo Packet: {:?}", &packet);
     let _ = Database::update_mynodeinfo(packet);
 }
 
@@ -82,7 +88,7 @@ fn parse_nodeinfo(node_info: &NodeInfo) {
 
 fn parse_config(config: &Config) {
     // Handle Config data
-    debug!("Parsing Config Packet: {:#?}", &config);
+    debug!("Parsing Config Packet: {:?}", &config);
     
     // Match and destructure the payload_variant
     if let Some(payload_variant) = config.payload_variant.clone() {
@@ -113,7 +119,7 @@ fn parse_config(config: &Config) {
 }
 
 fn parse_module_config(module_config: &ModuleConfig) {
-    debug!("Parsing Module Packet: {:#?}", &module_config);
+    debug!("Parsing Module Packet: {:?}", &module_config);
     // Handle ModuleConfig data
     // Match and destructure the payload_variant
     if let Some(payload_variant) = module_config.payload_variant.clone() {
@@ -162,7 +168,7 @@ fn parse_module_config(module_config: &ModuleConfig) {
 }
 
 fn parse_channel_info(channel_info: &Channel) {
-    debug!("Parsing Channel Packet: {:#?}", &channel_info);
+    debug!("Parsing Channel Packet: {:?}", &channel_info);
     // Handle ChannelInfo data
     let _ = Database::update_channel(channel_info);
 }
