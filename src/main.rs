@@ -17,6 +17,7 @@ mod packets;
 mod db;
 mod config;
 mod gui;
+
 use crate::config::AppConfig;
 
 // Setup the config globally because I can't figure out how to pass it to functions I don't call directly.
@@ -107,7 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // match on gui or server
     match args[1].as_str() {
         "server" => run_server().await,
-        "gui" => gui::run_gui().await,
+        "gui" => gui::run_gui().await.expect("uh oh"),
         _ => {
             error!("Unknown mode: {}", args[1]);
             info!("Usage: yams <mode>");
@@ -117,4 +118,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     Ok(())
+}
+
+pub mod built_info {
+    include!(concat!(env!("OUT_DIR"), "/built.rs"));
 }

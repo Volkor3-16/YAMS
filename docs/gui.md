@@ -8,3 +8,7 @@
 - Nice graphs
     - https://github.com/emilk/egui_plot
     - use https://github.com/hacknus/serial-monitor-rust they have nice plots, we should steal it
+- 'Tiling' UI, make it piss easy to change the UI to each user's liking.
+    - Pop out windows to new ones? Can we also tile them??
+    - List of Presets, with naming?
+    - One single context/alt/top bar for file, edit, whatever.
