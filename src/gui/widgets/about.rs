@@ -1,8 +1,5 @@
-use core::f32;
-
-use egui::{text::TextWrapping, Color32, Label, RichText, Separator};
-use egui_tiles::UiResponse;
-use crate::{built_info, gui::Pane};
+use egui::{Color32, Label, RichText};
+use crate::built_info;
 
 /// Shows information about the program.
 /// you know, the normal boring stuff
@@ -17,7 +14,7 @@ pub fn about_ui(ui: &mut egui::Ui) {
     // Show cool ascii logo
     // TODO: make this not wrap or truncate with ...
     // double TODO: replace the logo with a cool ascii art of actual yams (vegetable) with text
-    let mut cool_logo = RichText::new("
+    let cool_logo = RichText::new("
 ▓██   ██▓ ▄▄▄       ███▄ ▄███▓  ██████ 
  ▒██  ██▒▒████▄    ▓██▒▀█▀ ██▒▒██    ▒ 
   ▒██ ██░▒██  ▀█▄  ▓██    ▓██░░ ▓██▄   
@@ -36,13 +33,6 @@ pub fn about_ui(ui: &mut egui::Ui) {
         Color32::DARK_GREEN
     } else {
         Color32::DARK_RED
-    };
-
-    // Although we need to disable some stuff to make it not look like crap most of the time...
-    let text_wrapping = TextWrapping {
-        max_width: f32::MAX,
-        overflow_character: None,
-        ..Default::default()
     };
     
     ui.add(Label::new(cool_logo.color(color)));

@@ -164,30 +164,3 @@ pub fn nodelist_ui(ui: &mut egui::Ui) {
             }
         });
 }
-
-
-
-// /// Initialise the raw GUI.
-// /// We pass all tiling 'widgets' to their own files.
-// pub(crate) async fn run_gui() {
-//     debug!("Running in GUI Mode!");
-//     use eframe::{App, egui};
-
-//     struct MyApp;
-
-//     impl App for MyApp {
-//         fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-//             // Table Panel, showing nodes in a list.
-//             egui::CentralPanel::default().show(ctx, |ui| {
-                
-//             });
-//         }
-//     }
-
-//     let native_options = eframe::NativeOptions::default();
-//     eframe::run_native(
-//         "Yet Another Meshtastic Server (GUI)",
-//         native_options,
-//         Box::new(|_cc| Ok(Box::new(MyApp))),
-//     ).unwrap();
-// }
