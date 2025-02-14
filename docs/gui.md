@@ -12,3 +12,5 @@
     - Pop out windows to new ones? Can we also tile them??
     - List of Presets, with naming?
     - One single context/alt/top bar for file, edit, whatever.
+- Logging view
+    - https://github.com/RegenJacob/egui_logger

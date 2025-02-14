@@ -9,7 +9,6 @@ use crate::built_info;
 /// - link to repo
 /// - contributors
 /// - random shit
-
 pub fn about_ui(ui: &mut egui::Ui) {
     // Show cool ascii logo
     // TODO: make this not wrap or truncate with ...

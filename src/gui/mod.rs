@@ -1,13 +1,16 @@
 pub mod widgets;
 use crate::gui::widgets::WidgetType::About;
-use egui::{menu, Color32, FontDefinitions};
-use egui_tiles::{SimplificationOptions, Tile, TileId, Tiles};
-use tracing::debug;
+use egui::{Ui, menu, Color32, FontDefinitions};
+use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles};
+use log::{error, warn, info, debug, trace};
+use widgets::about;
 
 /// Runs the actual GUI.
 /// We contruct the empty tree, headers and basic window stuff here.
 /// Widgets are all opened via this, or loaded from a saved state.
 pub(crate) async fn run_gui() -> Result<(), eframe::Error> {
+    // Start Logging
+    egui_logger::builder().init().expect("Error initialising egui_logger");
     debug!("Running in GUI Mode!");
     // run actual ui
     let options = eframe::NativeOptions {
@@ -34,13 +37,29 @@ pub(crate) async fn run_gui() -> Result<(), eframe::Error> {
 /// This allows us to add new widgets into the UI.
 impl YamsApp {
     // Add a new pane to the tree, depending on the widget_type.
-    fn add_about(&mut self, widget_type: widgets::WidgetType,) {
-        // Find the next free id. (maybe?)
+    fn add_widget(&mut self, widget_type: widgets::WidgetType,) {
+        // Find the next view number we can use
         let next_view_num = self.tree.tiles.next_free_id().0 as usize;
+
         // Create a new pane with said view number.
-        let pane = Pane::with_nr(next_view_num, widget_type);
-        // Insert it!
-        let _ = self.tree.tiles.insert_pane(pane);
+        let pane = Pane::with_nr(next_view_num, widget_type.clone());
+        
+        // Insert it into the tree
+        let pane_id = self.tree.tiles.insert_pane(pane);
+        // debug!("Inserted pane: {:#?}", pane);
+
+
+        // Add the new pane to the root tab tile if possible.
+        if let Some(root_id) = self.tree.root() {
+            // Modify the tile if it's a container and supports children.
+            if let Some(root_tile) = self.tree.tiles.get_mut(root_id) {
+                if let Tile::Container(container) = root_tile {
+                    if let Container::Tabs(tabs) = container {
+                        tabs.children.push(pane_id);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -51,13 +70,16 @@ impl Default for YamsApp {
     fn default() -> Self {
         // Initialize a variable to keep track of the next view number
         let mut next_view_nr = 0;
-        // Define a closure that will create a new Pane with a unique view number
-        // and increment the next_view_nr variable for the next time it's called
-        let mut gen_view = || {
-            let view = Pane::with_nr(next_view_nr, widgets::WidgetType::NodeList);
-            next_view_nr += 1;
-            view
-        };
+        
+        // Closure (fancy function?) to create new Panes
+        // let mut gen_view = || {
+        //     let view = Pane::with_nr(next_view_nr, widgets::WidgetType::About);
+        //     next_view_nr += 1;
+        //     view
+        // };
+        // Create new panes for default
+        // let about_view = Pane::with_nr(next_view_nr+1, widgets::WidgetType::About);
+        let nodelist_view = Pane::with_nr(next_view_nr+1, widgets::WidgetType::NodeList);
 
         // Create an empty tiles structure to store a tile (which can contain more tiles)
         let mut tiles = egui_tiles::Tiles::default();
@@ -65,33 +87,9 @@ impl Default for YamsApp {
         // Vector to hold the ids of our tabs
         let mut tabs = vec![];
 
-        // Insert a tab tile with 7 children into our tiles and push its id onto the tabs vector
-        let tab_tile = {
-            let children = (0..7).map(|_| tiles.insert_pane(gen_view())).collect();
-            tiles.insert_tab_tile(children)
-        };
-        tabs.push(tab_tile);
-
-        // Insert a horizontal tile with 7 children into our tiles and push its id onto the tabs vector
-        tabs.push({
-            let children = (0..7).map(|_| tiles.insert_pane(gen_view())).collect();
-            tiles.insert_horizontal_tile(children)
-        });
-
-        // Insert a vertical tile with 7 children into our tiles and push its id onto the tabs vector
-        tabs.push({
-            let children = (0..7).map(|_| tiles.insert_pane(gen_view())).collect();
-            tiles.insert_vertical_tile(children)
-        });
-
-        // Insert a grid tile with 11 cells into our tiles and push its id onto the tabs vector
-        tabs.push({
-            let cells = (0..11).map(|_| tiles.insert_pane(gen_view())).collect();
-            tiles.insert_grid_tile(cells)
-        });
-
         // Insert a single pane tile into our tiles and push its id onto the tabs vector
-        tabs.push(tiles.insert_pane(gen_view()));
+        // tabs.push(tiles.insert_pane(about_view));
+        tabs.push(tiles.insert_pane(nodelist_view));
 
         // Insert a tab tile with all of our tabs as children into our tiles
         let root = tiles.insert_tab_tile(tabs);
@@ -100,10 +98,12 @@ impl Default for YamsApp {
         let tree = egui_tiles::Tree::new("my_tree", root, tiles);
 
         // Return a new YamsApp instance with our tree and default behavior
-        Self {
+        let self_state = Self {
             tree,
             behavior: Default::default(),
-        }
+        };
+        debug!("Full YamsApp default state: {:#?}", &self_state);
+        self_state
     }
 }
 
@@ -144,6 +144,7 @@ impl Pane {
 }
 
 // The storage for the Tree Behaviour config options
+#[derive(Debug)]
 struct TreeBehavior {
     simplification_options: egui_tiles::SimplificationOptions,
     tab_bar_height: f32,
@@ -290,16 +291,16 @@ impl egui_tiles::Behavior<Pane> for TreeBehavior {
                 Tile::Pane(pane) => {
                     // Single pane removal
                     let tab_title = self.tab_title_for_pane(pane);
-                    log::debug!("Closing tab: {}, tile ID: {tile_id:?}", tab_title.text());
+                    debug!("Closing tab: {}, tile ID: {tile_id:?}", tab_title.text());
                 }
                 Tile::Container(container) => {
                     // Container removal
-                    log::debug!("Closing container: {:?}", container.kind());
+                    debug!("Closing container: {:?}", container.kind());
                     let children_ids = container.children();
                     for child_id in children_ids {
                         if let Some(Tile::Pane(pane)) = tiles.get(*child_id) {
                             let tab_title = self.tab_title_for_pane(pane);
-                            log::debug!("Closing tab: {}, tile ID: {tile_id:?}", tab_title.text());
+                            debug!("Closing tab: {}, tile ID: {tile_id:?}", tab_title.text());
                         }
                     }
                 }
@@ -311,7 +312,7 @@ impl egui_tiles::Behavior<Pane> for TreeBehavior {
     }
 }
 
-#[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
+#[derive(Debug)]
 struct YamsApp {
     tree: egui_tiles::Tree<Pane>,
 
@@ -336,8 +337,30 @@ impl eframe::App for YamsApp {
 
                 // List of widgets here, we can add new widgets into the panel from here!
                 ui.menu_button("Widgets", |ui| {
-                    // Nested menus here
-                    // Add Widget -> Widget Selector
+                    // make a add widget button for every single widget type
+                    ui.menu_button("Add Widget", |ui| {
+                        if ui.button("About YAMS").clicked() {
+                            self.add_widget(widgets::WidgetType::About);
+                        }
+                        if ui.button("Node List").clicked() {
+                            self.add_widget(widgets::WidgetType::NodeList);
+                        }
+                        if ui.button("Node Info").clicked() {
+                            self.add_widget(widgets::WidgetType::NodeInfo);
+                        }
+                        if ui.button("Logs").clicked() {
+                            self.add_widget(widgets::WidgetType::Log);
+                        }
+                        if ui.button("Map View").clicked() {
+                            self.add_widget(widgets::WidgetType::MapView);
+                        }
+                        if ui.button("Settings").clicked() {
+                            self.add_widget(widgets::WidgetType::Settings);
+                        }
+                        if ui.button("Signal Strength").clicked() {
+                            self.add_widget(widgets::WidgetType::SignalStrengthHistorical);
+                        }
+                    })
                 });
 
                 // UI Tools (reset, split? layouts?)
@@ -353,8 +376,7 @@ impl eframe::App for YamsApp {
                     }
                     if ui.button("About").clicked() {
                         // Create a new about widget (don't show it in the widgets menu?)
-                        // TODO: THIS DOES NOT WORK!
-                        self.add_about(widgets::WidgetType::About);
+                        self.add_widget(widgets::WidgetType::About);
                         
                     }
                 });
@@ -403,7 +425,7 @@ fn tree_ui(
 
     // Temporarily remove the tile to circumvent the borrowchecker
     let Some(mut tile) = tiles.remove(tile_id) else {
-        log::debug!("Missing tile {tile_id:?}");
+        debug!("Missing tile {tile_id:?}");
         return;
     };
 

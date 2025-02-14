@@ -3,6 +3,8 @@
 use std::fmt;
 pub mod about;
 pub mod node_list;
+pub mod node_info;
+pub mod logging;
 
 #[derive(Clone)]
 pub(crate) enum WidgetType {
@@ -39,7 +41,9 @@ pub fn render_widget(widget_type: &WidgetType, ui: &mut egui::Ui) {
             node_list::nodelist_ui(ui);
         },
         WidgetType::NodeInfo => todo!(),
-        WidgetType::Log => todo!(),
+        WidgetType::Log => {
+            logging::log_ui(ui);
+        },
         WidgetType::MapView => todo!(),
         WidgetType::Settings => todo!(),
         WidgetType::SignalStrengthHistorical => todo!(),

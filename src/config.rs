@@ -1,4 +1,3 @@
-use longitude::DistanceUnit;
 use serde::Deserialize;
 
 /// Holds the individual config segments.

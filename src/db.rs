@@ -1,15 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::fs::File;
-use std::io;
 
-use meshtastic::protobufs::config::{BluetoothConfig, DeviceConfig, DisplayConfig, LoRaConfig, NetworkConfig, PayloadVariant, PositionConfig, PowerConfig};
+use meshtastic::protobufs::config::{BluetoothConfig, DeviceConfig, DisplayConfig, LoRaConfig, NetworkConfig, PositionConfig, PowerConfig};
 use meshtastic::protobufs::module_config::{AmbientLightingConfig, AudioConfig, CannedMessageConfig, DetectionSensorConfig, ExternalNotificationConfig, MqttConfig, NeighborInfoConfig, PaxcounterConfig, RangeTestConfig, RemoteHardwareConfig, SerialConfig, StoreForwardConfig, TelemetryConfig};
 use rusqlite::{Connection, Result};
 use rusqlite_migration::{Migrations, M};
 use serde::{Deserialize, Serialize};
-use tracing::{debug, error, info};
+use log::{error, warn, info, debug, trace};
 use lazy_static::lazy_static;
-use meshtastic::protobufs::{Channel, Data, DeviceMetrics, MeshPacket, MyNodeInfo, NodeInfo, Position, User};
+use meshtastic::protobufs::{Channel, DeviceMetrics, MeshPacket, MyNodeInfo, NodeInfo, Position, User};
 
 use crate::CONFIG;
 
@@ -25,7 +24,7 @@ lazy_static! {
     ]);
 }
 
-fn u32_vec_to_u8_vec(vec: &Vec<u32>) -> Vec<u8> {
+fn u32_vec_to_u8_vec(vec: &[u32]) -> Vec<u8> {
     vec.iter()
         .flat_map(|x| x.to_be_bytes().to_vec())
         .collect()

@@ -3,14 +3,11 @@ use std::{env, process};
 use figment::{Figment, providers::{Format, Toml, Env}};
 
 use lazy_static::lazy_static;
-use meshtastic::api::{StreamApi, StreamHandle};
+use meshtastic::api::StreamApi;
 use meshtastic::utils;
-use meshtastic::protobufs::*;
 
 use packets::parse;
-use tokio::{net::TcpStream, sync::mpsc::UnboundedReceiver};
-use tracing::{debug, error, info, Level};
-use tracing_subscriber::FmtSubscriber;
+use log::{error, warn, info, debug, trace};
 
 mod nodes;
 mod packets;
@@ -30,19 +27,20 @@ lazy_static! {
             .merge(Env::prefixed("yamm_"))
             .extract()
             .unwrap_or_default();
-        tracing::info!("Loaded Config!");
-        tracing::debug!("full config: {:?}", config);
+        info!("Loaded Config!");
+        debug!("full config: {:?}", config);
         config
     };
 }
 
 async fn run_server() {
+    // Start Logging
+    colog::init();
+
     // set up new connection
     let stream_api = StreamApi::new();
 
     // Different connection types have different setups.
-    let mut tcp_stream: StreamHandle<TcpStream>;
-    //let mut serial_stream: StreamHandle<SerialStream>; // SerialStream isn't a valid type???
     match &CONFIG.meshconfig.connection_type {
         config::ConnectionType::Tcp => {
             // Build the tcp stream object from config.
@@ -83,25 +81,13 @@ async fn run_server() {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Initialise Logging - this isn't final.
-    let subscriber = FmtSubscriber::builder()
-        // all events higher than debug are shown
-        .with_max_level(Level::DEBUG)
-        .finish();
-    tracing::subscriber::set_global_default(subscriber)
-        .expect("setting default subscriber failed");
-
-    // Hello World!
-    info!("Y(et) A(nother) M(eshtastic) S(erver) - v0.1.0");
-
-
     // Do we run a server or gui?
     let args: Vec<String> = env::args().collect();
 
     // display help on no args, exit.
     if args.len() < 2 {
-        info!("Usage: yams <mode>");
-        info!("Modes: 'server', 'gui'");
+        println!("Usage: yams <mode>");
+        println!("Modes: 'server', 'gui'");
         process::exit(1);
     }
 
@@ -110,9 +96,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         "server" => run_server().await,
         "gui" => gui::run_gui().await.expect("uh oh"),
         _ => {
-            error!("Unknown mode: {}", args[1]);
-            info!("Usage: yams <mode>");
-            info!("Modes: 'server', 'gui'");
+            eprintln!("Unknown mode: {}", args[1]);
+            println!("Usage: yams <mode>");
+            println!("Modes: 'server', 'gui'");
             process::exit(1);
         }
     }

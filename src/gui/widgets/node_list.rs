@@ -17,7 +17,7 @@ use crate::{db::Database, CONFIG};
 // - Location (has/doesn't have gps location)
 
 /// Calculates the distance betwen 2 coordinate points.
-fn calc_distance_to_node(away: Position) -> Option<f64> {
+pub(crate) fn calc_distance_to_node(away: Position) -> Option<f64> {
     let home_pos = Database::read_home_node().expect("Failed to find Home Node").position.unwrap();
 
     let distance = Location {

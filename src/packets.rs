@@ -1,10 +1,6 @@
-use std::path::Path;
-
-use config::device_config;
 use from_radio::PayloadVariant;
-use log::info;
-use meshtastic::protobufs::{config::device_config::Role, *};
-use tracing::{debug, error};
+use meshtastic::protobufs::*;
+use log::{error, warn, info, debug, trace};
 
 use crate::db::Database;
 
