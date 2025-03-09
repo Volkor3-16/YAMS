@@ -12,6 +12,10 @@ use meshtastic::protobufs::{Channel, DeviceMetrics, MeshPacket, MyNodeInfo, Node
 
 use crate::CONFIG;
 
+// General TODO:
+// Spin this off into a thread? Have some form of caching? reading from the DB every single frame seems a little... retarded.
+// Do we have separate dbs for different types of MeshPackets? (table for each type? each node? )
+
 pub(crate) struct Database {
     conn: Connection,
 }
@@ -58,85 +62,99 @@ impl Database {
         // Open it up, and run migrations!
         let mut conn = Connection::open(&db_path)?;
         // Apply migrations
-        MIGRATIONS.to_latest(&mut conn).expect("Migration failed");
+        if let Err(e) = MIGRATIONS.to_latest(&mut conn) {
+            error!("DB Migration failed: {}", e);
+        }
         Ok(Database { conn })
     }
 
     /// Updates the database with a new MyNodeInfo packet
     pub fn update_mynodeinfo(my_node_info: &MyNodeInfo) -> Result<bool> {
         // Open DB
-        let db = Database::open().expect("Failure to open database");
-
-        db.conn.execute(
-            "INSERT INTO MyNodeInfo (my_node_num, reboot_count, min_app_version) VALUES (?1, ?2, ?3)",
-            rusqlite::params![my_node_info.my_node_num, my_node_info.reboot_count, my_node_info.min_app_version],
-        )?;
-        debug!("Saved MyNodeInfo to database");
-        Ok(true)
+        match Database::open() {
+            Ok(db) => {
+                db.conn.execute(
+                    "INSERT INTO MyNodeInfo (my_node_num, reboot_count, min_app_version) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![my_node_info.my_node_num, my_node_info.reboot_count, my_node_info.min_app_version],
+                )?;
+                debug!("Saved MyNodeInfo to database");
+                Ok(true)
+            },
+            Err(e) => {
+                error!("Failed to open database: {}", e);
+                Ok(false)
+            },
+        }
     }
 
     /// Updates the database with a new NodeInfo packet
     pub fn update_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
         // Open DB
-        let db = Database::open().expect("Failure to open database");
-
-        db.conn.execute(
-            "INSERT INTO Node (
-                num, user_id, user_lname, user_sname, hw_model, is_licensed, role, 
-                latitude_i, longitude_i, altitude, location_source, gps_timestamp, 
-                altitude_source, pdop, hdop, vdop, gps_accuracy, ground_speed, 
-                ground_track, fix_quality, fix_type, sats_in_view, sensor_id, 
-                next_update, seq_number, precision_bits, snr, last_heard, 
-                battery_level, voltage, channel_utilization, air_util_tx, 
-                channel, via_mqtt, hops_away
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
-                ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 
-                ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35
-            )",
-            rusqlite::params![
-                node_info.num,
-                // This is gibberish to me, so lets explain.
-                // We're mapping the value user.id as the value, but chucking a NULL in if it's a None type.
-                node_info.user.as_ref().map(|user| user.id.clone()),
-                node_info.user.as_ref().map(|user| user.long_name.clone()),
-                node_info.user.as_ref().map(|user| user.short_name.clone()),
-                node_info.user.as_ref().map(|user| user.hw_model),
-                node_info.user.as_ref().map(|user| user.is_licensed),
-                node_info.user.as_ref().map(|user| user.role),
-                node_info.position.as_ref().map(|position| position.latitude_i),
-                node_info.position.as_ref().map(|position| position.longitude_i),
-                node_info.position.as_ref().map(|position| position.altitude),
-                node_info.position.as_ref().map(|position| position.location_source),
-                node_info.position.as_ref().map(|position| position.timestamp),
-                node_info.position.as_ref().map(|position| position.altitude_source),
-                node_info.position.as_ref().map(|position| position.pdop),
-                node_info.position.as_ref().map(|position| position.hdop),
-                node_info.position.as_ref().map(|position| position.vdop),
-                node_info.position.as_ref().map(|position| position.gps_accuracy),
-                node_info.position.as_ref().map(|position| position.ground_speed),
-                node_info.position.as_ref().map(|position| position.ground_track),
-                node_info.position.as_ref().map(|position| position.fix_quality),
-                node_info.position.as_ref().map(|position| position.fix_type),
-                node_info.position.as_ref().map(|position| position.sats_in_view),
-                node_info.position.as_ref().map(|position| position.sensor_id),
-                node_info.position.as_ref().map(|position| position.next_update),
-                node_info.position.as_ref().map(|position| position.seq_number),
-                node_info.position.as_ref().map(|position| position.precision_bits),
-                node_info.snr,
-                node_info.last_heard,
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.battery_level),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.voltage),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.channel_utilization),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.air_util_tx),
-                node_info.channel,
-                node_info.via_mqtt,
-                node_info.hops_away
-            ]
-        )?;
-
-        debug!("Saved NodeInfo to database");
-        Ok(true)
+        match Database::open() {
+            Ok(db) => {
+                db.conn.execute(
+                    "INSERT INTO Node (
+                        num, user_id, user_lname, user_sname, hw_model, is_licensed, role, 
+                        latitude_i, longitude_i, altitude, location_source, gps_timestamp, 
+                        altitude_source, pdop, hdop, vdop, gps_accuracy, ground_speed, 
+                        ground_track, fix_quality, fix_type, sats_in_view, sensor_id, 
+                        next_update, seq_number, precision_bits, snr, last_heard, 
+                        battery_level, voltage, channel_utilization, air_util_tx, 
+                        channel, via_mqtt, hops_away
+                    ) VALUES (
+                        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
+                        ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 
+                        ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35
+                    )",
+                    rusqlite::params![
+                        node_info.num,
+                        // This is gibberish to me, so lets explain.
+                        // We're mapping the value user.id as the value, but chucking a NULL in if it's a None type.
+                        node_info.user.as_ref().map(|user| user.id.clone()),
+                        node_info.user.as_ref().map(|user| user.long_name.clone()),
+                        node_info.user.as_ref().map(|user| user.short_name.clone()),
+                        node_info.user.as_ref().map(|user| user.hw_model),
+                        node_info.user.as_ref().map(|user| user.is_licensed),
+                        node_info.user.as_ref().map(|user| user.role),
+                        node_info.position.as_ref().map(|position| position.latitude_i),
+                        node_info.position.as_ref().map(|position| position.longitude_i),
+                        node_info.position.as_ref().map(|position| position.altitude),
+                        node_info.position.as_ref().map(|position| position.location_source),
+                        node_info.position.as_ref().map(|position| position.timestamp),
+                        node_info.position.as_ref().map(|position| position.altitude_source),
+                        node_info.position.as_ref().map(|position| position.pdop),
+                        node_info.position.as_ref().map(|position| position.hdop),
+                        node_info.position.as_ref().map(|position| position.vdop),
+                        node_info.position.as_ref().map(|position| position.gps_accuracy),
+                        node_info.position.as_ref().map(|position| position.ground_speed),
+                        node_info.position.as_ref().map(|position| position.ground_track),
+                        node_info.position.as_ref().map(|position| position.fix_quality),
+                        node_info.position.as_ref().map(|position| position.fix_type),
+                        node_info.position.as_ref().map(|position| position.sats_in_view),
+                        node_info.position.as_ref().map(|position| position.sensor_id),
+                        node_info.position.as_ref().map(|position| position.next_update),
+                        node_info.position.as_ref().map(|position| position.seq_number),
+                        node_info.position.as_ref().map(|position| position.precision_bits),
+                        node_info.snr,
+                        node_info.last_heard,
+                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.battery_level),
+                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.voltage),
+                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.channel_utilization),
+                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.air_util_tx),
+                        node_info.channel,
+                        node_info.via_mqtt,
+                        node_info.hops_away
+                    ]
+                )?;
+        
+                debug!("Saved NodeInfo to database");
+                Ok(true)
+            },
+            Err(e) => {
+                error!("Failed to open database: {}", e);
+                Ok(false)
+            },
+        }
     }
 
     /// Updates the database with a new Channel packet

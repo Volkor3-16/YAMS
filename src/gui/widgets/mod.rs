@@ -40,7 +40,9 @@ pub fn render_widget(widget_type: &WidgetType, ui: &mut egui::Ui) {
         WidgetType::NodeList => {
             node_list::nodelist_ui(ui);
         },
-        WidgetType::NodeInfo => todo!(),
+        WidgetType::NodeInfo => {
+            node_info::nodeinfo_ui(ui);
+        },
         WidgetType::Log => {
             logging::log_ui(ui);
         },

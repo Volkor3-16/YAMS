@@ -53,6 +53,21 @@ pub struct GuiConfig {
     pub units: String
 }
 
+impl GuiConfig {
+    pub fn get_unit_shorthand(&self) -> Option<&'static str> {
+        match self.units.to_lowercase().as_str() {
+            "centimeters" => Some("cm"),
+            "meters" => Some("m"),
+            "kilometers" => Some("km"),
+            "inches" => Some("inch"),
+            "feet" => Some("ft"),
+            "yards" => Some("yd"),
+            "miles" => Some("mi"),
+            _ => None,
+        }
+    }
+}
+
 // Defaults
 
 impl Default for ServerConfig {
