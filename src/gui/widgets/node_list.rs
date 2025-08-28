@@ -1,7 +1,6 @@
 use chrono::DateTime;
 use chrono_humanize::HumanTime;
 use egui_extras::{Column, TableBuilder};
-use figment::providers::Data;
 use log::{error, info};
 use longitude::{DistanceUnit, Location};
 use meshtastic::protobufs::{channel::Role, HardwareModel, Position};

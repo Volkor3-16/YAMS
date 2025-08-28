@@ -3,7 +3,7 @@ use crate::gui::widgets::WidgetType::About;
 use egui::{Ui, menu, Color32, FontDefinitions};
 use egui_tiles::{Container, SimplificationOptions, Tile, TileId, Tiles};
 use log::{error, warn, info, debug, trace};
-use widgets::about;
+use widgets::{about, node_info::NodeInfoWidget};
 
 /// Runs the actual GUI.
 /// We contruct the empty tree, headers and basic window stuff here.
@@ -136,7 +136,7 @@ impl Pane {
     pub fn ui(&self, ui: &mut egui::Ui) -> egui_tiles::UiResponse {
 
         // Pass the widget type and ui object down for rendering of the correct type.
-        widgets::render_widget(&self.widget_type, ui);
+        widgets::render_widget(self.widget_type.clone(), ui);
         
         // We don't drag these boys. (surely I can remove this?)
         egui_tiles::UiResponse::None
@@ -224,8 +224,8 @@ impl egui_tiles::Behavior<Pane> for TreeBehavior {
         // Use default Display for most names, but some need to have shit added!
         let mut title = "".to_string();
         match view.widget_type.clone() {
-            widgets::WidgetType::NodeInfo => {
-                title = format!("Node (SHORTNAME)");
+            widgets::WidgetType::NodeInfo(_) => {
+                title = format!("Node Info");
                 // We need to get the nodes name.
                 // name should be "Node (SHORTNAME)"
                 // example: "Node (POCO)"
@@ -346,7 +346,7 @@ impl eframe::App for YamsApp {
                             self.add_widget(widgets::WidgetType::NodeList);
                         }
                         if ui.button("Node Info").clicked() {
-                            self.add_widget(widgets::WidgetType::NodeInfo);
+                            self.add_widget(widgets::WidgetType::NodeInfo(NodeInfoWidget::new()));
                         }
                         if ui.button("Logs").clicked() {
                             self.add_widget(widgets::WidgetType::Log);

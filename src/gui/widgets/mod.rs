@@ -1,6 +1,9 @@
 // List of widgets available.
 
 use std::fmt;
+
+use meshtastic::types::NodeId;
+use node_info::NodeInfoWidget;
 pub mod about;
 pub mod node_list;
 pub mod node_info;
@@ -10,7 +13,7 @@ pub mod logging;
 pub(crate) enum WidgetType {
     About,                      // Shows info relevant about YAMS itself.
     NodeList,                   // Shows nodes in a table
-    NodeInfo,                   // Shows information about a specific node
+    NodeInfo(NodeInfoWidget),   // Shows information about a specific node
     Log,                        // Shows log output from yams (or serial)
     MapView,                    // Shows Nodes on a map
     Settings,                   // Shows Settings
@@ -27,12 +30,12 @@ impl fmt::Display for WidgetType {
             WidgetType::MapView => write!(f, "Map View"),
             WidgetType::Settings => write!(f, "Settings"),
             WidgetType::SignalStrengthHistorical => write!(f, "Signal Strength Historical"),
-            WidgetType::NodeInfo => write!(f, "Node"),
+            WidgetType::NodeInfo(_) => write!(f, "Node"),
         }
     }
 }
 
-pub fn render_widget(widget_type: &WidgetType, ui: &mut egui::Ui) {
+pub fn render_widget(widget_type: WidgetType, ui: &mut egui::Ui) {
     match widget_type {
         WidgetType::About => {
             about::about_ui(ui);
@@ -40,8 +43,8 @@ pub fn render_widget(widget_type: &WidgetType, ui: &mut egui::Ui) {
         WidgetType::NodeList => {
             node_list::nodelist_ui(ui);
         },
-        WidgetType::NodeInfo => {
-            node_info::nodeinfo_ui(ui);
+        WidgetType::NodeInfo(mut node_info_widget) => {
+            node_info_widget.ui(ui);
         },
         WidgetType::Log => {
             logging::log_ui(ui);

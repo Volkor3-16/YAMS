@@ -30,6 +30,8 @@ This project serves as all that + a full historical backend of a meshtastic netw
 Rough order of how much I want to add support.
 
 - [ ] Working tiling UI (in progress!)
+- [ ] Run efficiently
+  - [ ] Don't query the DB for every single frame update... do we load the entire db at once? do we cache/save in ram? idk?
 - [ ] Shows Historical Data as a nice graph
   - [ ] SNR (both individual neighbours and overall)
     - RSSI is done per packet, instead of in nodeinfo. this seems... clunky.
