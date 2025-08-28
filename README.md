@@ -13,54 +13,85 @@
 
 **Y**et **A**nother **M**eshtastic **S**erver
 
-Inspired slightly by [MeshInfo](https://github.com/MeshAddicts/meshinfo), MeshSense, Network-Managment-Client, and others
+Inspired slightly by [MeshInfo](https://github.com/MeshAddicts/meshinfo), MeshSense, Meshview, Liamcottle's map, and many others.
 
 I was unhappy with all of these in some way. They're really good for getting a awesome overview. but I'm a bit of a whore for nice stats and data.
 This project serves as all that + a full historical backend of a meshtastic network.
 
+I originally wrote this to be a full meshtastic client, to control and log one node.
+But the much easier solution is to load MQTT messages and parse them for logging. Much easier, and better support for multiple nodes.
+And honestly, I just sorta want a 'community dashboard' for my local area.
 
 ## What it does (currently)
 
 - Logs meshtastic packets
 - Saves them to a database
-- Shows nodes in a ugly egui frontend
-  - Shows distance to the connected node
 
 ## What it doesn't (currently)
 Rough order of how much I want to add support.
 
-- [ ] Working tiling UI (in progress!)
-- [ ] Run efficiently
-  - [ ] Don't query the DB for every single frame update... do we load the entire db at once? do we cache/save in ram? idk?
-- [ ] Shows Historical Data as a nice graph
-  - [ ] SNR (both individual neighbours and overall)
-    - RSSI is done per packet, instead of in nodeinfo. this seems... clunky.
-    - We're gonna have to log packets coming directly from neighbours, and store the rssi. it seems like that might be the only way to actually get neighbours?
-    - potentially show helpful guides on why each node is bad quality. (https://sensing-labs.com/f-a-q/a-good-radio-level/) ?
-  - [ ] Messages per day?
-  - [ ] Number of Nodes seen
-  - [ ] Channel Util
-  - [ ] any valid SQLite query?
-  - [ ] Location History
-  - [ ] Battery
-  - [ ] Sensor Statisics
-- [ ] Live Map of positions
-  - [ ] Can we show the potential nodes that don't have GPS?
-  - [ ] Can we use heard traceroutes to map out neighbours in the mesh?
-    - Can we send out some traceroutes every few hours to map it if we don't? (some people don't like meshsense for this reason)
-- [ ] Generates a nice public dashboard (static http, once every hour?)
-- Supports anything other than TCP Connection.
-  - [ ] Bluetooth (how? wtf? i hate bluetooth!)
-  - [ ] Direct Serial (this seems easy?)
-    - Serial support can be cheated, ser2net works fine.
-  - [ ] MQTT for extra nodes?
+- [ ] Backend API Program
+- [ ] Serves a nice egui frontend that uses said api.
+
+- [ ] Node List
+  - [ ] Long/Short names (with colour matching the app)
+  - [ ] All the other details I guess
+  - [ ] Nice relative 'n' minutes ago last heard.
+  - [ ] Clickable node name to bring up full node information.
+  - [ ] Coloured 24h activity/messages per hour or whatever.
+
+- [ ] Node Information
+  - [ ] Map of location history
+  - [ ] Map of direct neighbours (obtained with traceroute tracking)
+    - [ ] Show live messages & paths/connections (flash on packets)
+      - [ ] Can we make a nice heywhatsthat path showing the elevation/line of sight image (stolen from liamcottle's site)
+  - [ ] All the cool info that a node usually has
+  - [ ] Graphs for all the possible stats (Power/Voltage, Environmental sensors, Neighbours SNR)
+  - [ ] Full history of packets from/to specified node
+  - [ ] Graphs of packets over time, see how active a node is over a month or whatever.... or see when it goes down/becomes unreachable.
+  - [ ] Graphs of 'hops away', how many hops away does a specific (selectable) node hear it?
+  - [ ] Track node name changes
+
+- [ ] Node Map
+  - [ ] Colour Settings
+    - [ ] Colour by Channel
+    - [ ] Colour by Last Heard (fade out?)
+    - [ ] Colour by activity
+    - [ ] Colour by stock meshtastic colour
+  - [ ] Ability to show node connections (traceroutes/neighbourinfo)
+  - [ ] Ability to show sensor data without needing to click on it (weather station overview thing)
+  - [ ] Guess location based on neighbours for nodes without GPS?
+  - [ ] Use a good map, showing topographical contours and such
+  - [ ] Queue up traceroutes on nodes to build up map (requires being able to control a meshtastic node)
+    - This adds a LOT of meshspam, so best to have it be careful
+
+- [ ] Mesh Graph (like meshview) to show connections between nodes cleanly.
+
+- [ ] Stats Page
+  - [ ] Total Nodes
+  - [ ] Total Active Nodes
+  - [ ] Total Packets
+  - [ ] New Nodes (today/weekly/monthly)
+  - [ ] Overall ChUtil/AirUtilTX
+  - [ ] MQTT Feeder Nodes
+  - [ ] Data sent over LoRA
+  - [ ] Packet Type graph
+  - [ ] Loudest Nodes
+    - [ ] 'top traffic' from meshview, snitch on the bad nodes txing all the time.
+
+- [ ] Live firehose of mesh packets, helpful for debugging.
+
+- [ ] 'Single Node' support, with support for meshtastic's Rust library.
+  - [ ] Network
+  - [ ] Serial (you could just pipe this to a network. its compatible)
+  - [ ] Bluetooth (yikes.)
+
 - [ ] Lets you send messages/packets
-- [ ] Supports multiple meshtastic nodes
-- Runs meshtastic (you still need a meshtastic device)
-- Runs ON the meshtastic device (you need a separate device)
-  - Maybe in the future we can have this compiled down to wasm, runs in browser and saves the db in browser. hosted on the esp32 itself.
-  - Is it small enough once compiled to wasm?
-  - Is there support for local database saving?
+- [ ] Authenticated Access
+  - Don't show all 'private' messages/locations/whatever until you have proven you're connected to the mesh in reality.
+  - Users need to send a 'bot' node a message, which will be read and allows the user to use said code to 'login'
+  - This could be cool as shit, but also fucks over anyone who can't contact it but is in the area.
+    - Maybe a manual verification, since not everything **has** to be automated
 
 ## Installation
 
@@ -92,4 +123,5 @@ AGPL - don't be a dick, keep it open source.
 
 Me
 Me from the past who wrote this idea down
-Me from the future for completing this project (HA!)
+Me from the future for completing this project (lol)
+You, for looking at this

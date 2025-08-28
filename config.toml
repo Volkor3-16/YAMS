@@ -6,21 +6,11 @@ port = 8080
 db_name = "yamm.db"
 
 [logging]
-level = "yamm=debug,rusqlite=debug,meshtastic=debug"
+level = "yamm=debug,rusqlite=debug,rocket=debug"
 
-[meshconfig]
-# How should we connect to the meshtastic node? (Tcp, Serial, Mqtt)
-connection_type = "Tcp"
-
-## If connection_type is Serial, use this device to connect
-serial_port = "Set this from whatever 'available ports' says."
-
-## If connection_type is TCP or MQTT, use this ip & port combo to connect
-ip = "192.168.1.11"
-port = 4403
-
-
-[gui]
-# Should we show units in metric, or idiot american?
-# Supported: Centimeters, Meters, Kilometers, Inches, Feet, Yards, Miles,
-units = "Kilometers"
+[mqtt]
+ip = "192.168.1.100"
+port = 1883
+username = "hass"
+password = "recuj539"
+topic = "msh/#"
