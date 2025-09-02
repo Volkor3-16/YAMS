@@ -25,14 +25,18 @@ And honestly, I just sorta want a 'community dashboard' for my local area.
 ## What it does (currently)
 
 - Logs meshtastic packets
+  - Ignores channels.... sorta. We drop any non-default messages, but save everything else. Should we not save the position data? I'm only really needing this since I want to scrape the NEIGHBOURINFO Packets from my roof node, which doesn't have direct MQTT, so I need to have it broadcast everything on a private channel.
 - Saves them to a database
 
 ## What it doesn't (currently)
 Rough order of how much I want to add support.
 
+- [ ] Supports multiple MQTT nodes feeding in. (will duplicate packets/messages/whatever in db... for now)
 - [ ] Backend API Program
+  - [ ] Templating for a cool javashit dashboard
+    - I'm not doing this though, I'm focusing on the egui version and will compile to webasm.
+    - If some community want to have a dashboard, with custom whatever, it should* be easy.
 - [ ] Serves a nice egui frontend that uses said api.
-
 - [ ] Node List
   - [ ] Long/Short names (with colour matching the app)
   - [ ] All the other details I guess

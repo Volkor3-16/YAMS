@@ -1,11 +1,18 @@
+#[macro_use] extern crate rocket;
+
 use std::{env, process};
 use figment::{Figment, providers::{Format, Toml, Env}};
 use lazy_static::lazy_static;
-use log::{error, warn, info, debug, trace};
-use rocket::fs::{FileServer, relative};
+use rocket::{fairing::{AdHoc, Fairing}, fs::{relative, FileServer}};
 use rocket::tokio;
+use rocket_db_pools::{sqlx::{self, database}, Database};
+use log::{error, debug, info};
+use tracing_subscriber::fmt;
+use tracing_subscriber::prelude::*;
+
 
 mod config;
+mod db;
 mod mqtt;
 
 use crate::config::AppConfig;
@@ -26,13 +33,15 @@ lazy_static! {
     };
 }
 
-#[macro_use] extern crate rocket;
-
-
 #[get("/")]
 fn index() -> &'static str {
     "We should probably serve the dashboard here lmao."
 }
+
+#[derive(Database)]
+#[derive(Clone)]
+#[database("yamsmesh")]
+struct YAMSDatabase(sqlx::SqlitePool);
 
 //
 // API
@@ -51,19 +60,34 @@ fn node_id(nodeid: &str) -> String {
 
 #[rocket::main]
 async fn main() {
-    // Spawn new thread for MQTT
-    tokio::spawn(async {
-        mqtt::connect_mqtt().await;
-    });
+    // Initialise Logging
+    // This overwrote rocket's nice looking logging, why tf does it do that?
+    // Why does rocket not tell me at all how to use their logging?
+    // is it only inside the rocket launch??
+    // do I just have to make this not output the ugliest shit and include colour/emoji/whatever?
+    let log_level = &CONFIG.logging.level;
+    tracing_subscriber::registry()
+        .with(fmt::layer().compact())
+        .init();
 
-    let _rocket = rocket::build()
+    // Build the rocket site, but don't launch anything yet.
+    let rocket = rocket::build()
         .mount("/", routes![index])
         .mount("/static", FileServer::from(relative!("static"))) // Serve files from ./static/
-        .launch()
-        .await;
+        .attach(YAMSDatabase::init()) // Initialises the DB
+        .attach(AdHoc::on_liftoff("MQTT Launcher", |rocket| {
+            Box::pin(async move {
+                // Grab the db_pool during launch
+                let db_pool = YAMSDatabase::fetch(rocket).unwrap().clone();
+                // Lets run some Migrations!
+                info!("Running DB Migrations!");
+                sqlx::migrate!("./migrations").run(&*db_pool).await.expect("Failed to run migrations");
 
-}
-
-pub mod built_info {
-    include!(concat!(env!("OUT_DIR"), "/built.rs"));
+                // Pass it to a new MQTT Client Thread
+                tokio::spawn(async move {
+                    mqtt::connect_mqtt(db_pool).await;
+                });
+            })
+        }))
+        .launch().await;
 }

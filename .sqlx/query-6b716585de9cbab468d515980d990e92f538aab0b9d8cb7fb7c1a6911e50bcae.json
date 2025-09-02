@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                    INSERT INTO Node (num, user_id, user_lname, user_sname, hw_model, role, is_licensed)\n                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)\n                    ON CONFLICT(num) DO UPDATE SET\n                        user_id = excluded.user_id,\n                        user_lname = excluded.user_lname,\n                        user_sname = excluded.user_sname,\n                        hw_model = excluded.hw_model,\n                        role = excluded.role,\n                        is_licensed = excluded.is_licensed\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 7
+    },
+    "nullable": []
+  },
+  "hash": "6b716585de9cbab468d515980d990e92f538aab0b9d8cb7fb7c1a6911e50bcae"
+}

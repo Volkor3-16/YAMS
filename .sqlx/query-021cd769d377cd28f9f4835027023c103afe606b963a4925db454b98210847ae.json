@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO Node (num, latitude, longitude, altitude, precision_bits)\n            VALUES (?1, ?2, ?3, ?4, ?5)\n            ON CONFLICT(num) DO UPDATE SET\n                latitude = excluded.latitude,\n                longitude = excluded.longitude,\n                altitude = excluded.altitude,\n                precision_bits = excluded.precision_bits\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "021cd769d377cd28f9f4835027023c103afe606b963a4925db454b98210847ae"
+}

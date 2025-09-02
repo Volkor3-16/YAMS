@@ -9,9 +9,10 @@ CREATE TABLE Node (
     role INTEGER,
     battery_level INTEGER,
     voltage REAL,
-    latitude TEXT,
-    longitude TEXT,
-    altitude TEXT,
+    latitude REAL,
+    longitude REAL,
+    altitude INTEGER,
+    precision_bits INTEGER,
     first_heard INTEGER,
     last_heard INTEGER,
     channel_util REAL,
@@ -49,25 +50,25 @@ CREATE TABLE NodeTelemetry (
     heart_bpm INTEGER,
     sp_o2 REAL,
     body_temperature REAL
-)
+);
 
 -- Stores the historical data for all node locations
 CREATE TABLE NodeLocation (
     id TEXT,
     time INTEGER,
-    longitude TEXT,
-    latitude TEXT,
-    altitude TEXT,
+    longitude REAL,
+    latitude REAL,
+    altitude INTEGER,
     precision_bits INTEGER 
-)
+);
 
 -- Stores the Neighbour/routing connections for all nodes
 CREATE TABLE NodeNeigbours (
     id TEXT,
     time INTEGER,
     neighbour_id TEXT,
-    snr REAL,
-)
+    snr REAL
+);
 
 -- Stores the Messages collected
 CREATE TABLE Messages (
@@ -77,7 +78,7 @@ CREATE TABLE Messages (
     time INTEGER,
     message TEXT,
     reply_id INTEGER
-)
+);
 
 -- Stores the metadata about all packets collected
 CREATE TABLE Packets (
@@ -85,6 +86,6 @@ CREATE TABLE Packets (
     time INTEGER,
     sender TEXT,
     destination TEXT,
-    packet_type TEXT,
+    packet_type INTEGER,
     hop_limit INTEGER
-)
+);

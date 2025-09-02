@@ -1,771 +1,333 @@
-use std::path::PathBuf;
-use std::fs::File;
+use bytes::Bytes;
+use log::{debug, info, warn};
+use meshtastic::protobufs::{Data, DeviceMetrics, NeighborInfo, Position, RouteDiscovery, ServiceEnvelope, User};
+use meshtastic::protobufs::{admin_message::PayloadVariant, MeshPacket};
+use meshtastic::protobufs::mesh_packet::PayloadVariant::Decoded;
+use meshtastic::protobufs::{NodeInfo};
+use meshtastic::Message;
+use rocket_db_pools::Database;
+use crate::YAMSDatabase;
 
-use meshtastic::protobufs::config::{BluetoothConfig, DeviceConfig, DisplayConfig, LoRaConfig, NetworkConfig, PositionConfig, PowerConfig};
-use meshtastic::protobufs::module_config::{AmbientLightingConfig, AudioConfig, CannedMessageConfig, DetectionSensorConfig, ExternalNotificationConfig, MqttConfig, NeighborInfoConfig, PaxcounterConfig, RangeTestConfig, RemoteHardwareConfig, SerialConfig, StoreForwardConfig, TelemetryConfig};
-use rusqlite::{Connection, Result};
-use rusqlite_migration::{Migrations, M};
-use serde::{Deserialize, Serialize};
-use log::{error, warn, info, debug, trace};
-use lazy_static::lazy_static;
-use meshtastic::protobufs::{Channel, DeviceMetrics, MeshPacket, MyNodeInfo, NodeInfo, Position, User};
 
-use crate::CONFIG;
+/// Handles all new packets
+/// Inserts into the live 'stream' for rocket.
+/// Inserts into the Packets Table
+/// Decides what the payload actually is, and sends it off for further inserts.
+pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
+    // Insert the packet into the live stream
+    // todo lol
 
-// General TODO:
-// Spin this off into a thread? Have some form of caching? reading from the DB every single frame seems a little... retarded.
-// Do we have separate dbs for different types of MeshPackets? (table for each type? each node? )
+    // Extract the important fields from the MeshPacket
+    let packet_clone = packet.clone();
+    let nodeid = packet.from; // node ID.
+    let time = packet.rx_time;
 
-pub(crate) struct Database {
-    conn: Connection,
-}
+    // Lets fix up the db pool now.
+    let pool: &sqlx::SqlitePool = &db_pool;
 
-// Migrations
-lazy_static! {
-    static ref MIGRATIONS: Migrations<'static> = Migrations::new(vec![
-        // Define your migrations here
-        M::up(include_str!("../db/migrations/0001_initial.sql")),
-    ]);
-}
+    debug!("Saving updated node info: {:?}", nodeid);
 
-fn u32_vec_to_u8_vec(vec: &[u32]) -> Vec<u8> {
-    vec.iter()
-        .flat_map(|x| x.to_be_bytes().to_vec())
-        .collect()
-}
+    let _ = sqlx::query!(
+        r#"
+        INSERT INTO Node (num, first_heard, last_heard)
+        VALUES (?1, ?2, ?3)
+        ON CONFLICT(num) DO UPDATE SET
+            last_heard = excluded.last_heard
+        "#,
+        nodeid,
+        time,
+        time
+    ).execute(pool).await;
 
-#[derive(Serialize, Deserialize)]
-struct RemoteHardwarePin {
-    gpio_pin: u32,
-    name: String,
-    r#type: i32,
-}
-
-/// This contains all the code for reading and writing from the database.
-/// Holy shit levels of boilerplate.
-/// This is done like this instead of just saving BLOBs because I really want to use SQL itself to quickly query data.
-/// Any parsing/indexing/long term statistics code I write isn't going to be even close to the level of optimisation
-/// that rusqlite has.
-impl Database {
-    /// Opens the database, running migrations and creating if it doesn't exist.
-    pub fn open() -> Result<Self> {
-        let db_path = PathBuf::from(&CONFIG.database.db_name);
-        // Pre-check, does the file exist?
-        if !db_path.exists() {
-            // If not, create the file.
-            match File::create(&db_path) {
-                Ok(_) => info!("Created database stub file."),
-                Err(e) => error!("Failed to create file: {:?}", e),
+    // What type of Meshtastic packet is this?
+    if let Some(Decoded(data)) = packet.payload_variant {
+        match data.portnum {
+            1 => { // TEXT_MESSAGE_APP
+                info!("New TEXT_MESSAGE_APP: {:?}", data);
+                new_message(packet_clone, pool).await;
+            },
+            3 => { // POSITION_APP
+                info!("New POSITION_APP: {:?}", data);
+                new_position(packet_clone, pool).await;
+            },
+            4 => { // NODEINFO_APP
+                info!("New NODEINFO_APP: {:?}", data);
+                new_nodeinfo(packet_clone, pool).await;
+            },
+            67 => { // TELEMETRY_APP
+                info!("New TELEMETRY_APP: {:?}", data);
+                new_telemetry(packet_clone, pool).await;
+            },
+            70 => { // TRACEROUTE_APP
+                info!("New TRACEROUTE_APP: {:?}", data);
+                new_traceroute(packet_clone, pool).await;
+            },
+            71 => { // NEIGHBORINFO_APP
+                info!("New NEIGHBORINFO_APP: {:?}", data);
+            },
+            73 => { // MAP_REPORT_APP
+                info!("New MAP_REPORT_APP: {:?}", data);
             }
+            _ => { // Do nothing if it's something else.
+                return
+            }
+
         }
 
-        // Open it up, and run migrations!
-        let mut conn = Connection::open(&db_path)?;
-        // Apply migrations
-        if let Err(e) = MIGRATIONS.to_latest(&mut conn) {
-            error!("DB Migration failed: {}", e);
-        }
-        Ok(Database { conn })
-    }
-
-    /// Updates the database with a new MyNodeInfo packet
-    pub fn update_mynodeinfo(my_node_info: &MyNodeInfo) -> Result<bool> {
-        // Open DB
-        match Database::open() {
-            Ok(db) => {
-                db.conn.execute(
-                    "INSERT INTO MyNodeInfo (my_node_num, reboot_count, min_app_version) VALUES (?1, ?2, ?3)",
-                    rusqlite::params![my_node_info.my_node_num, my_node_info.reboot_count, my_node_info.min_app_version],
-                )?;
-                debug!("Saved MyNodeInfo to database");
-                Ok(true)
-            },
-            Err(e) => {
-                error!("Failed to open database: {}", e);
-                Ok(false)
-            },
-        }
-    }
-
-    /// Updates the database with a new NodeInfo packet
-    pub fn update_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
-        // Open DB
-        match Database::open() {
-            Ok(db) => {
-                db.conn.execute(
-                    "INSERT INTO Node (
-                        num, user_id, user_lname, user_sname, hw_model, is_licensed, role, 
-                        latitude_i, longitude_i, altitude, location_source, gps_timestamp, 
-                        altitude_source, pdop, hdop, vdop, gps_accuracy, ground_speed, 
-                        ground_track, fix_quality, fix_type, sats_in_view, sensor_id, 
-                        next_update, seq_number, precision_bits, snr, last_heard, 
-                        battery_level, voltage, channel_utilization, air_util_tx, 
-                        channel, via_mqtt, hops_away
-                    ) VALUES (
-                        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
-                        ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, 
-                        ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35
-                    )",
-                    rusqlite::params![
-                        node_info.num,
-                        // This is gibberish to me, so lets explain.
-                        // We're mapping the value user.id as the value, but chucking a NULL in if it's a None type.
-                        node_info.user.as_ref().map(|user| user.id.clone()),
-                        node_info.user.as_ref().map(|user| user.long_name.clone()),
-                        node_info.user.as_ref().map(|user| user.short_name.clone()),
-                        node_info.user.as_ref().map(|user| user.hw_model),
-                        node_info.user.as_ref().map(|user| user.is_licensed),
-                        node_info.user.as_ref().map(|user| user.role),
-                        node_info.position.as_ref().map(|position| position.latitude_i),
-                        node_info.position.as_ref().map(|position| position.longitude_i),
-                        node_info.position.as_ref().map(|position| position.altitude),
-                        node_info.position.as_ref().map(|position| position.location_source),
-                        node_info.position.as_ref().map(|position| position.timestamp),
-                        node_info.position.as_ref().map(|position| position.altitude_source),
-                        node_info.position.as_ref().map(|position| position.pdop),
-                        node_info.position.as_ref().map(|position| position.hdop),
-                        node_info.position.as_ref().map(|position| position.vdop),
-                        node_info.position.as_ref().map(|position| position.gps_accuracy),
-                        node_info.position.as_ref().map(|position| position.ground_speed),
-                        node_info.position.as_ref().map(|position| position.ground_track),
-                        node_info.position.as_ref().map(|position| position.fix_quality),
-                        node_info.position.as_ref().map(|position| position.fix_type),
-                        node_info.position.as_ref().map(|position| position.sats_in_view),
-                        node_info.position.as_ref().map(|position| position.sensor_id),
-                        node_info.position.as_ref().map(|position| position.next_update),
-                        node_info.position.as_ref().map(|position| position.seq_number),
-                        node_info.position.as_ref().map(|position| position.precision_bits),
-                        node_info.snr,
-                        node_info.last_heard,
-                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.battery_level),
-                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.voltage),
-                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.channel_utilization),
-                        node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.air_util_tx),
-                        node_info.channel,
-                        node_info.via_mqtt,
-                        node_info.hops_away
-                    ]
-                )?;
         
-                debug!("Saved NodeInfo to database");
-                Ok(true)
+        // Insert the packet to the Packets table
+        let _ = sqlx::query!(
+            r#"
+            INSERT INTO Packets (id, time, sender, destination, packet_type, hop_limit)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "#,
+            packet.id,
+            time,
+            packet.from,
+            packet.to,
+            data.portnum,
+            packet.hop_limit
+        ).execute(pool).await;
+    }
+}
+
+/// Reads the NodeInfo Packet and updates the Node (and last heard)
+pub async fn new_nodeinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
+
+    // Decode payload bytes to a NodeInfo Package
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let payload = &data.payload;
+        let buf = Bytes::from(data.payload.clone());
+
+        // Lets try decoding again with User instead. lol
+        match User::decode(buf) {
+            Ok(de) => {
+                info!("Protobuf decoded: {:?}",de);
+                // Insert / update Node table with only the fields we have
+                let sql_result = sqlx::query!(
+                    r#"
+                    INSERT INTO Node (num, user_id, user_lname, user_sname, hw_model, role, is_licensed)
+                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                    ON CONFLICT(num) DO UPDATE SET
+                        user_id = excluded.user_id,
+                        user_lname = excluded.user_lname,
+                        user_sname = excluded.user_sname,
+                        hw_model = excluded.hw_model,
+                        role = excluded.role,
+                        is_licensed = excluded.is_licensed
+                    "#,
+                    packet.from,            // Packet from is the 'id'
+                    de.id,                // the !73845643 code or whatever
+                    de.long_name,              // Long name
+                    de.short_name,             // Short Name
+                    de.hw_model,
+                    de.role,
+                    de.is_licensed
+                )
+                .execute(db)
+                .await;
             },
             Err(e) => {
-                error!("Failed to open database: {}", e);
-                Ok(false)
+                info!("Protobuf failed: {:?}", e)
             },
         }
     }
+}
 
-    /// Updates the database with a new Channel packet
-    pub fn update_channel(channel: &Channel) -> Result<bool> {
-        // Open DB
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO Channel (
-                channel_index, psk, name, id, uplink_enabled, downlink_enabled, position_precision, role
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-            )",
-            rusqlite::params![
-                channel.index,
-                channel.settings.as_ref().map(|settings| settings.psk.clone()),
-                channel.settings.as_ref().map(|settings| settings.name.clone()),
-                channel.settings.as_ref().map(|settings| settings.id),
-                channel.settings.as_ref().map(|settings| settings.uplink_enabled),
-                channel.settings.as_ref().map(|settings| settings.downlink_enabled),
-                channel.settings.as_ref().and_then(|settings| settings.module_settings.as_ref()).map(|module_settings| module_settings.position_precision),
-                channel.role
-            ]
-        )?;
-        debug!("Saved Channel to database");
-        Ok(true)
+/// Reads the TEXT_MESSAGE_APP Packet, and updates the Messages
+/// TODO: This ignores decoded messages that we have decrypted, but aren't on the primary channel
+/// Probably for the best we don't save and show off peoples private comms, even if we do have access to them.
+/// Ideally this could be replaced with a 'is it encrypted?' or 'is the channel the default AQ== channel'
+/// or even further, give the user a way to configure what channels are shown.
+pub async fn new_message(packet: MeshPacket, db: &sqlx::SqlitePool) {
+    // Extract Packet Fields
+    let packetid = packet.id;
+    let time = packet.rx_time;
+    
+    // Decode payload bytes to String
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let message = match String::from_utf8(data.payload) {
+            Ok(msg) => msg,
+            Err(_) => {
+                error!("Failed to decode message payload as UTF-8. Skipping");
+                return;
+            },
+        };
+        // Extract other fields
+        let sender = packet.from.to_string();       // Node ID of the sender   
+        let destination = packet.to.to_string();    // Node ID of the destination (0 = broadcast)
+        let reply_id = data.reply_id;                  // the message of the ID
+
+        let pool: &sqlx::SqlitePool = db;
+        
+        // Insert into SQLite
+         let _ = sqlx::query!(
+             r#"
+             INSERT INTO Messages (id, sender, destination, time, message, reply_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             "#,
+             packetid,
+             sender,
+             destination,
+             time,
+             message,
+             reply_id
+         )
+         .execute(pool)
+         .await;
+     
+         info!("Saved message from {} to {}", sender, destination);
     }
+}
 
-    pub fn update_deviceconfig(config: &DeviceConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO DeviceConfig (
-                role, serial_enabled, debug_log_enabled, button_gpio, buzzer_gpio, rebroadcast_mode,
-                node_info_broadcast_secs, double_tap_as_button_press, is_managed, disable_triple_click
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-            )",
-            rusqlite::params![
-                config.role,
-                config.serial_enabled,
-                config.debug_log_enabled,
-                config.button_gpio,
-                config.buzzer_gpio,
-                config.rebroadcast_mode,
-                config.node_info_broadcast_secs,
-                config.double_tap_as_button_press,
-                config.is_managed,
-                config.disable_triple_click
-            ]
-        )?;
-        debug!("Saved DeviceConfig to database");
-        Ok(true)
+/// Reads the POSITION_APP Packet, and updates the Node Location table
+pub async fn new_position(packet: MeshPacket, db: &sqlx::SqlitePool) {
+    // Decode payload bytes to a Position Package
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let buf = Bytes::from(data.payload);
+        let position = Position::decode(buf).unwrap();
+        debug!("Position Decoded? {:?}", position.altitude);
+
+        // Convert Positions to something sane
+        let latitude = position.latitude_i.unwrap() as f64 * 1e-7;
+        let longitude = position.longitude_i.unwrap() as f64 * 1e-7;
+
+        // Insert/Update Nodes table with new data
+        let _ = sqlx::query!(
+            r#"
+            INSERT INTO Node (num, latitude, longitude, altitude, precision_bits)
+            VALUES (?1, ?2, ?3, ?4, ?5)
+            ON CONFLICT(num) DO UPDATE SET
+                latitude = excluded.latitude,
+                longitude = excluded.longitude,
+                altitude = excluded.altitude,
+                precision_bits = excluded.precision_bits
+            "#,
+            packet.from,            // Packet from is the 'id'
+            latitude,
+            longitude,
+            position.altitude,
+            position.precision_bits
+        )
+        .execute(db)
+        .await;
+
+        // Insert to NodeLocation table
+        let _ = sqlx::query!(
+            r#"
+            INSERT INTO NodeLocation (id, time, latitude, longitude, altitude, precision_bits)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "#,
+            packet.id,            // Packet from is the 'id'
+            packet.rx_time,
+            latitude,
+            longitude,
+            position.altitude,
+            position.precision_bits
+        )
+        .execute(db)
+        .await;
     }
+}
 
-    pub fn update_position_config(config: &PositionConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO PositionConfig (
-                position_broadcast_secs, position_broadcast_smart_enabled, fixed_position, gps_enabled, 
-                gps_update_interval, gps_attempt_time, position_flags, rx_gpio, tx_gpio, 
-                broadcast_smart_minimum_distance, broadcast_smart_minimum_interval_secs, gps_en_gpio, 
-                gps_mode
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
-            )",
-            rusqlite::params![
-                config.position_broadcast_secs,
-                config.position_broadcast_smart_enabled,
-                config.fixed_position,
-                config.gps_enabled,
-                config.gps_update_interval,
-                config.gps_attempt_time,
-                config.position_flags,
-                config.rx_gpio,
-                config.tx_gpio,
-                config.broadcast_smart_minimum_distance,
-                config.broadcast_smart_minimum_interval_secs,
-                config.gps_en_gpio,
-                config.gps_mode
-            ]
-        )?;
-        debug!("Saved PositionConfig to database");
-        Ok(true)
+/// Reads the TRACEROUTE_APP Packet, and updates the Neighbours table
+/// Additionally: Updates the Packets table, Nodes table for 'last heard'
+pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
+    // Decode payload bytes to a RouteDiscovery Package
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let buf = Bytes::from(data.payload);
+        let traceroute = RouteDiscovery::decode(buf).unwrap();
+        debug!("RouteDiscovery Decoded? {:?}", traceroute);
+
+        // Insert forward hops path = [destination] + route + [origin]
+        let mut forward_path: Vec<u32> = Vec::with_capacity(traceroute.route.len() + 2);
+        forward_path.push(packet.to);
+        forward_path.extend(traceroute.route.iter().cloned());
+        forward_path.push(packet.from);
+
+        let forward_edges = forward_path.len().saturating_sub(1);
+        let snr_forward_len = traceroute.snr_towards.len();
+        let insert_count = std::cmp::min(forward_edges, snr_forward_len);
+
+        for i in 0..insert_count {
+            let id = forward_path[i].to_string();
+            let neighbour_id = forward_path[i + 1].to_string();
+            // per Meshtastic: snr values are i32 (scaled by 4 if you want dB). You said don't convert.
+            let snr = traceroute.snr_towards[i] as f64;
+
+            debug!("Forward link {} -> {} : SNR {}", id, neighbour_id, snr);
+
+            let _ = sqlx::query!(
+                r#"
+                INSERT INTO NodeNeigbours (id, time, neighbour_id, snr)
+                VALUES (?1, ?2, ?3, ?4)
+                "#,
+                id,
+                packet.rx_time,
+                neighbour_id,
+                snr
+            )
+            .execute(db)
+            .await;
+        }
+
+        // Insert backwards hop path = [origin] + route_back + [destination]
+        let mut back_path: Vec<u32> = Vec::with_capacity(traceroute.route_back.len() + 2);
+        back_path.push(packet.from);
+        back_path.extend(traceroute.route_back.iter().cloned());
+        back_path.push(packet.to);
+
+        let back_edges = back_path.len().saturating_sub(1);
+        let snr_back_len = traceroute.snr_back.len();
+        let insert_back_count = std::cmp::min(back_edges, snr_back_len);
+
+        for i in 0..insert_back_count {
+            let id = back_path[i].to_string();
+            let neighbour_id = back_path[i + 1].to_string();
+            let snr = traceroute.snr_back[i] as f64;
+
+            debug!("Back link {} -> {} : SNR {}", id, neighbour_id, snr);
+
+            let _ = sqlx::query!(
+                r#"
+                INSERT INTO NodeNeigbours (id, time, neighbour_id, snr)
+                VALUES (?1, ?2, ?3, ?4)
+                "#,
+                id,
+                packet.rx_time,
+                neighbour_id,
+                snr
+            )
+            .execute(db)
+            .await;
+        }
     }
+}
 
-    pub fn update_power_config(config: &PowerConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO PowerConfig (
-                is_power_saving, on_battery_shutdown_after_secs, adc_multiplier_override, wait_bluetooth_secs, 
-                sds_secs, ls_secs, min_wake_secs, device_battery_ina_address
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-            )",
-            rusqlite::params![
-                config.is_power_saving,
-                config.on_battery_shutdown_after_secs,
-                config.adc_multiplier_override,
-                config.wait_bluetooth_secs,
-                config.sds_secs,
-                config.ls_secs,
-                config.min_wake_secs,
-                config.device_battery_ina_address
-            ]
-        )?;
-        debug!("Saved PowerConfig to database");
-        Ok(true)
+/// Reads the NEIGHBOURINFO_APP Packet, and updates the Neighbours table
+/// Additionally: Updates the Packets table, Nodes table for 'last heard'
+pub async fn new_neighbourinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
+    // Decode payload bytes to a Position Package
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let buf = Bytes::from(data.payload);
+        let neighbourinfo = NeighborInfo::decode(buf).unwrap();
+        debug!("NeighbourInfo Decoded? {:?}", neighbourinfo);
     }
+}
 
-    pub fn update_network_config(config: &NetworkConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO NetworkConfig (
-                wifi_enabled, wifi_ssid, wifi_psk, ntp_server, eth_enabled, address_mode,
-                ip, gateway, subnet, dns, rsyslog_server
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
-            )",
-            rusqlite::params![
-                config.wifi_enabled,
-                config.wifi_ssid,
-                config.wifi_psk,
-                config.ntp_server,
-                config.eth_enabled,
-                config.address_mode,
-                config.ipv4_config.as_ref().map(|ipv4_config| ipv4_config.ip),
-                config.ipv4_config.as_ref().map(|ipv4_config| ipv4_config.gateway),
-                config.ipv4_config.as_ref().map(|ipv4_config| ipv4_config.subnet),
-                config.ipv4_config.as_ref().map(|ipv4_config| ipv4_config.dns),
-                config.rsyslog_server
-            ]
-        )?;
-        debug!("Saved NetworkConfig to database");
-        Ok(true)
+/// Reads the MAP_REPORT_APP Packet, and updates the Location table
+/// Additionally: Updates the Packets table, Nodes table for 'last heard'
+pub async fn new_mapreport(packet: MeshPacket, db: &sqlx::SqlitePool) {
+
+}
+
+/// Reads the TELEMETRY_APP Packet, and updates the NodeTelemetry table
+/// Additionally: Updates the Packets table, Nodes table for 'last heard'
+pub async fn new_telemetry(packet: MeshPacket, db: &sqlx::SqlitePool) {
+    // Decode payload bytes to a DeviceMetrics Package
+    if let Some(Decoded(data)) = packet.payload_variant {
+        let buf = Bytes::from(data.payload);
+        let devicemetrics = DeviceMetrics::decode(buf).unwrap();
+        debug!("DeviceMetrics Decoded? {:?}", devicemetrics);
     }
-
-    pub fn update_display_config(config: &DisplayConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO DisplayConfig (
-                screen_on_secs, gps_format, auto_screen_carousel_secs, compass_north_top, 
-                flip_screen, units, oled, displaymode, heading_bold, wake_on_tap_or_motion
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-            )",
-            rusqlite::params![
-                config.screen_on_secs,
-                config.gps_format,
-                config.auto_screen_carousel_secs,
-                config.compass_north_top,
-                config.flip_screen,
-                config.units,
-                config.oled,
-                config.displaymode,
-                config.heading_bold,
-                config.wake_on_tap_or_motion
-            ]
-        )?;
-        debug!("Saved DisplayConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_lora_config(config: &LoRaConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO LoRaConfig (
-                use_preset, modem_preset, bandwidth, spread_factor, coding_rate, 
-                frequency_offset, region, hop_limit, tx_enabled, tx_power, 
-                channel_num, override_duty_cycle, sx126x_rx_boosted_gain, 
-                override_frequency, ignore_incoming, ignore_mqtt
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16
-            )",
-            rusqlite::params![
-                config.use_preset,
-                config.modem_preset,
-                config.bandwidth,
-                config.spread_factor,
-                config.coding_rate,
-                config.frequency_offset,
-                config.region,
-                config.hop_limit,
-                config.tx_enabled,
-                config.tx_power,
-                config.channel_num,
-                config.override_duty_cycle,
-                config.sx126x_rx_boosted_gain,
-                config.override_frequency,
-                // Rusqlite can't store a Vec<u32>, so we need to make it into Vec<u8>
-                u32_vec_to_u8_vec(&config.ignore_incoming),
-                config.ignore_mqtt
-            ]
-        )?;
-        debug!("Saved LoRaConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_bluetooth_config(config: &BluetoothConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO BluetoothConfig (
-                enabled, mode, fixed_pin
-            ) VALUES (
-                ?1, ?2, ?3
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.mode,
-                config.fixed_pin
-            ]
-        )?;
-        debug!("Saved BluetoothConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_mqtt_config(config: &MqttConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO MqttConfig (
-                enabled, address, username, password, encryption_enabled, json_enabled, 
-                tls_enabled, root, proxy_to_client_enabled, map_reporting_enabled, 
-                publish_interval_secs, position_precision
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.address,
-                config.username,
-                config.password,
-                config.encryption_enabled,
-                config.json_enabled,
-                config.tls_enabled,
-                config.root,
-                config.proxy_to_client_enabled,
-                config.map_reporting_enabled,
-                config.map_report_settings.as_ref().map(|map_report_settings| map_report_settings.publish_interval_secs),
-                config.map_report_settings.as_ref().map(|map_report_settings| map_report_settings.position_precision)
-            ]
-        )?;
-        debug!("Saved MqttConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_serial_config(config: &SerialConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO SerialConfig (
-                enabled, echo, rxd, txd, baud, timeout, mode, override_console_serial_port
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.echo,
-                config.rxd,
-                config.txd,
-                config.baud,
-                config.timeout,
-                config.mode,
-                config.override_console_serial_port
-            ]
-        )?;
-        debug!("Saved SerialConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_externalnotification_config(config: &ExternalNotificationConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO ExternalNotificationConfig (
-                enabled, output_ms, output, output_vibra, output_buzzer, active, alert_message, 
-                alert_message_vibra, alert_message_buzzer, alert_bell, alert_bell_vibra, alert_bell_buzzer,
-                use_pwm, nag_timeout, use_i2c_as_buzzer
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.output_ms,
-                config.output_vibra,
-                config.output_buzzer,
-                config.active,
-                config.alert_message,
-                config.alert_message_vibra,
-                config.alert_message_buzzer,
-                config.alert_bell,
-                config.alert_bell_vibra,
-                config.alert_bell_buzzer,
-                config.use_pwm,
-                config.nag_timeout,
-                config.use_i2s_as_buzzer
-            ]
-        )?;
-        debug!("Saved ExternalNotificationConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_storeforward_config(config: &StoreForwardConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO StoreForwardConfig (
-                enabled, heartbeat, records, history_return_max, history_return_window
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.heartbeat,
-                config.records,
-                config.history_return_max,
-                config.history_return_window
-            ]
-        )?;
-        debug!("Saved StoreForwardConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_rangetest_config(config: &RangeTestConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO RangeTestConfig (
-                enabled, sender, save
-            ) VALUES (
-                ?1, ?2, ?3
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.sender,
-                config.save
-            ]
-        )?;
-        debug!("Saved RangeTestConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_telemetry_config(config: &TelemetryConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO TelemetryConfig (
-                device_update_interval, environment_update_interval, environment_measurement_enabled,
-                environment_screen_enabled, environment_display_fahrenheit, air_quality_enabled,
-                air_quality_interval, power_measurement_enabled, power_update_interval
-                power_screen_enabled
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
-            )",
-            rusqlite::params![
-                config.device_update_interval,
-                config.environment_update_interval,
-                config.environment_measurement_enabled,
-                config.environment_screen_enabled,
-                config.environment_display_fahrenheit,
-                config.air_quality_enabled,
-                config.air_quality_interval,
-                config.power_measurement_enabled,
-                config.power_update_interval,
-                config.power_screen_enabled
-            ]
-        )?;
-        debug!("Saved TelemetryConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_cannedmessage_config(config: &CannedMessageConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO CannedMessageConfig (
-                rotary1_enabled, inputbroker_pin_a, inputbroker_pin_b, inputbroker_pin_press,
-                inputbroker_event_cw, inputbroker_event_ccw, inputbroker_event_press,
-                updown1_enabled, enabled, allow_input_source, send_bell
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11
-            )",
-            rusqlite::params![
-                config.rotary1_enabled,
-                config.inputbroker_pin_a,
-                config.inputbroker_pin_b,
-                config.inputbroker_pin_press,
-                config.inputbroker_event_cw,
-                config.inputbroker_event_ccw,
-                config.inputbroker_event_press,
-                config.updown1_enabled,
-                config.enabled,
-                config.allow_input_source,
-                config.send_bell
-            ]
-        )?;
-        debug!("Saved CannedMessageConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_audio_config(config: &AudioConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO AudioConfig (
-                codec2_enabled, ptt_pin, bitrate, i2s_ws, i2s_sd, i2s_din, i2c_sck
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7
-            )",
-            rusqlite::params![
-                config.codec2_enabled,
-                config.ptt_pin,
-                config.bitrate,
-                config.i2s_ws,
-                config.i2s_sd,
-                config.i2s_din,
-                config.i2s_sck
-            ]
-        )?;
-        debug!("Saved AudioConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_remotehardware_config(config: &RemoteHardwareConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        let serialized_pins = bincode::serialize(&config.available_pins).unwrap_or_default();
-        db.conn.execute(
-            "INSERT INTO RemoteHardwareConfig (
-                enabled, allow_undefined_pin_access, available_pins
-            ) VALUES (
-                ?1, ?2, ?3
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.allow_undefined_pin_access,
-                serialized_pins
-            ]
-        )?;
-        debug!("Saved RemoteHardwareConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_neighbourinfo_config(config: &NeighborInfoConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO NeighborInfoConfig (
-                enabled, update_interval
-            ) VALUES (
-                ?1, ?2
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.update_interval
-            ]
-        )?;
-        debug!("Saved NeighborInfoConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_ambientlighting_config(config: &AmbientLightingConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO AmbientLightingConfig (
-                led_state, led_current, red, green, blue
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5
-            )",
-            rusqlite::params![
-                config.led_state,
-                config.current,
-                config.red,
-                config.green,
-                config.blue
-            ]
-        )?;
-        debug!("Saved AmbientLightingConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_detectionsensor_config(config: &DetectionSensorConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO DetectionSensorConfig (
-                enabled, minimum_broadcast_secs, state_broadcast_secs, send_bell,
-                name, monitor_pin, detection_triggered_high, use_pullup
-
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.minimum_broadcast_secs,
-                config.state_broadcast_secs,
-                config.send_bell,
-                config.name,
-                config.monitor_pin,
-                config.detection_triggered_high,
-                config.use_pullup
-            ]
-        )?;
-        debug!("Saved DetectionSensorConfig to database");
-        Ok(true)
-    }
-
-    pub fn update_paxcounter_config(config: &PaxcounterConfig) -> Result<bool> {
-        let db = Database::open().expect("Failure to open database");
-        db.conn.execute(
-            "INSERT INTO PaxcounterConfig (
-                enabled, paxcounter_update_interval
-            ) VALUES (
-                ?1, ?2
-            )",
-            rusqlite::params![
-                config.enabled,
-                config.paxcounter_update_interval
-            ]
-        )?;
-        debug!("Saved PaxcounterConfig to database");
-        Ok(true)
-    }
-
-    /// adds a new entry to the historical database for a NodeInfo Packet.
-    pub fn add_gps_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
-        // Open DB
-        let db = Database::open().expect("Failure to open database");
-
-        // Add GPS History
-        db.conn.execute(
-            "INSERT INTO NodeGPSHistory (
-                num, latitude_i, longitude_i, altitude, location_source, gps_timestamp, 
-                altitude_source, pdop, hdop, vdop, gps_accuracy, ground_speed, 
-                ground_track, fix_quality, fix_type, sats_in_view, sensor_id, 
-                next_update, seq_number, precision_bits
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 
-                ?15, ?16, ?17, ?18, ?19
-            )",
-            rusqlite::params![
-                node_info.num,
-                node_info.position.as_ref().map(|position| position.latitude_i),
-                node_info.position.as_ref().map(|position| position.longitude_i),
-                node_info.position.as_ref().map(|position| position.altitude),
-                node_info.position.as_ref().map(|position| position.location_source),
-                node_info.position.as_ref().map(|position| position.timestamp),
-                node_info.position.as_ref().map(|position| position.altitude_source),
-                node_info.position.as_ref().map(|position| position.pdop),
-                node_info.position.as_ref().map(|position| position.hdop),
-                node_info.position.as_ref().map(|position| position.vdop),
-                node_info.position.as_ref().map(|position| position.gps_accuracy),
-                node_info.position.as_ref().map(|position| position.ground_speed),
-                node_info.position.as_ref().map(|position| position.ground_track),
-                node_info.position.as_ref().map(|position| position.fix_quality),
-                node_info.position.as_ref().map(|position| position.fix_type),
-                node_info.position.as_ref().map(|position| position.sats_in_view),
-                node_info.position.as_ref().map(|position| position.sensor_id),
-                node_info.position.as_ref().map(|position| position.next_update),
-                node_info.position.as_ref().map(|position| position.seq_number),
-                node_info.position.as_ref().map(|position| position.precision_bits)
-            ]
-        )?;
-
-
-        debug!("Added more gps history for {}", node_info.num);
-        Ok(true)
-    }
-
-    /// Adds a new radio history entry derived from a nodeinfo packet.
-    pub fn add_radio_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
-        // Open DB
-        let db = Database::open().expect("Failure to open database");
-
-        // Add GPS History
-        db.conn.execute(
-            "INSERT INTO NodeRadioHistory (
-                num, snr, channel_utilization, air_util_tx, channel, via_mqtt, hops_away
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7
-            )",
-            rusqlite::params![
-                node_info.num,
-                node_info.snr,
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.channel_utilization),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.air_util_tx),
-                node_info.channel,
-                node_info.via_mqtt,
-                node_info.hops_away
-            ]
-        )?;
-
-
-        debug!("Added more radio history for {}", node_info.num);
-        Ok(true)
-    }
-
-    /// Adds a new radio history entry derived from a nodeinfo packet.
-    pub fn add_hardware_history_nodeinfo(node_info: &NodeInfo) -> Result<bool> {
-
-        // Open DB
-        let db = Database::open().expect("Failure to open database");
-
-        // Add GPS History
-        db.conn.execute(
-            "INSERT INTO NodeHardwareHistory (
-                num, user_lname, user_sname, hw_model, is_licensed, role, battery_level, voltage
-            ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-            )",
-            rusqlite::params![
-                node_info.num,
-                node_info.user.as_ref().map(|user| user.long_name.clone()),
-                node_info.user.as_ref().map(|user| user.short_name.clone()),
-                node_info.user.as_ref().map(|user| user.hw_model),
-                node_info.user.as_ref().map(|user| user.is_licensed),
-                node_info.user.as_ref().map(|user| user.role),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.battery_level),
-                node_info.device_metrics.as_ref().map(|device_metrics| device_metrics.voltage),
-            ]
-        )?;
-
-        debug!("Added more hardware history for {}", node_info.num);
-        Ok(true)
-    }
-
 }

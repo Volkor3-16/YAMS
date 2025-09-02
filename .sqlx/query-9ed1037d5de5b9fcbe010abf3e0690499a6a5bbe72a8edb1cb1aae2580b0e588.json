@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO Packets (id, time, sender, destination, packet_type, hop_limit)\n             VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "9ed1037d5de5b9fcbe010abf3e0690499a6a5bbe72a8edb1cb1aae2580b0e588"
+}

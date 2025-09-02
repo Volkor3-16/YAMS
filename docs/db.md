@@ -101,4 +101,4 @@ It does not store the data for all packets, but the general stats for them.
 - sender - who sent it
 - destination - who's it going to
 - packet_type - what type of packet it is ('portnum' in meshtastic terms.) https://buf.build/meshtastic/protobufs/docs/main:meshtastic#meshtastic.PortNum
-- hop_limit
+- hop_limit - the MAX reach of this packet.
