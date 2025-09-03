@@ -1,19 +1,20 @@
 #[macro_use] extern crate rocket;
 
-use std::{env, process};
+use std::env;
 use figment::{Figment, providers::{Format, Toml, Env}};
 use lazy_static::lazy_static;
-use rocket::{fairing::{AdHoc, Fairing}, fs::{relative, FileServer}};
+use rocket::{fairing::AdHoc, fs::{relative, FileServer}};
 use rocket::tokio;
-use rocket_db_pools::{sqlx::{self, database}, Database};
+use rocket_db_pools::{Connection, Database};
 use log::{error, debug, info};
 use tracing_subscriber::fmt;
 use tracing_subscriber::prelude::*;
-
+use serde_json::Result;
 
 mod config;
 mod db;
 mod mqtt;
+mod structs;
 
 use crate::config::AppConfig;
 
@@ -49,13 +50,62 @@ struct YAMSDatabase(sqlx::SqlitePool);
 
 // Lists all nodes, and their basic info.
 #[get("/api/nodes")]
-fn nodes() -> String {
-    "Not Implemented".to_string()
+async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
+    let rows = sqlx::query_as!(structs::Node, "SELECT * FROM Node")
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    debug!("Nodes: {:?}", rows);
+    let string = serde_json::to_string(&rows).unwrap();
+    string
 }
-// Lists all the info for a specific node.
+
+/// Lists all the info for a specific node.
+/// This checks all tables for ALL Data with the nodeid.
 #[get("/api/nodes/<nodeid>")]
-fn node_id(nodeid: &str) -> String {
-    "Not Implemented".to_string()
+async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
+    // Retrieve the basic node info
+    let nodeinfo = sqlx::query_as!(structs::Node, "SELECT * FROM Node WHERE num = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Messages from the node
+    let messages = sqlx::query_as!(structs::Messages, "SELECT id, sender, destination, time, message, reply_id FROM Messages WHERE sender = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Location History from the node
+    let location_history = sqlx::query_as!(structs::LocationHistory, "SELECT time, longitude, latitude, altitude, precision_bits FROM NodeLocation WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Telemetry from the node
+    let telemetry = sqlx::query_as!(structs::Telemetry, "SELECT * FROM NodeTelemetry WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for the Nodes Neighbours
+    let forward_neighbours = sqlx::query_as!(structs::ForwardNeighbours, "SELECT * FROM NodeNeighbours WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+    let backward_neighbours = sqlx::query_as!(structs::BackwardNeighbours, "SELECT * FROM NodeNeighbours WHERE neighbour_id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Calculate the 'loudness' of the node (Packets % and datatype breakdown
+    
+
+    // debug!("Nodes: {:?}", rows);
+    // let string = serde_json::to_string(&rows).unwrap();
+    // string
+    "not-implemented".to_string()
 }
 
 #[rocket::main]
@@ -73,6 +123,8 @@ async fn main() {
     // Build the rocket site, but don't launch anything yet.
     let rocket = rocket::build()
         .mount("/", routes![index])
+        .mount("/", routes![nodes])
+        .mount("/", routes![node_id])
         .mount("/static", FileServer::from(relative!("static"))) // Serve files from ./static/
         .attach(YAMSDatabase::init()) // Initialises the DB
         .attach(AdHoc::on_liftoff("MQTT Launcher", |rocket| {

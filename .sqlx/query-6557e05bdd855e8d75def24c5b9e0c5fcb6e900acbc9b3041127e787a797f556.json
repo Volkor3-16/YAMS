@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                INSERT INTO NodeNeighbours (id, time, neighbour_id, snr)\n                VALUES (?1, ?2, ?3, ?4)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "6557e05bdd855e8d75def24c5b9e0c5fcb6e900acbc9b3041127e787a797f556"
+}

@@ -74,7 +74,3 @@ pub async fn parse_payload(payload: &Bytes) -> MeshPacket {
         },
     }
 }
-
-pub async fn handle_packet(packet: MeshPacket) {
-    info!("We have a new packet! {:?}",packet);
-}

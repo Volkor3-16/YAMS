@@ -62,6 +62,7 @@ Rough order of how much I want to add support.
     - [ ] Colour by Last Heard (fade out?)
     - [ ] Colour by activity
     - [ ] Colour by stock meshtastic colour
+    - [ ] Colour by MQTT feeder or not
   - [ ] Ability to show node connections (traceroutes/neighbourinfo)
   - [ ] Ability to show sensor data without needing to click on it (weather station overview thing)
   - [ ] Guess location based on neighbours for nodes without GPS?

@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use log::{debug, info, warn};
-use meshtastic::protobufs::{Data, DeviceMetrics, NeighborInfo, Position, RouteDiscovery, ServiceEnvelope, User};
+use meshtastic::protobufs::telemetry::Variant;
+use meshtastic::protobufs::{Data, DeviceMetrics, NeighborInfo, Position, RouteDiscovery, ServiceEnvelope, Telemetry, User};
 use meshtastic::protobufs::{admin_message::PayloadVariant, MeshPacket};
 use meshtastic::protobufs::mesh_packet::PayloadVariant::Decoded;
 use meshtastic::protobufs::{NodeInfo};
@@ -26,6 +27,11 @@ pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
     let pool: &sqlx::SqlitePool = &db_pool;
 
     debug!("Saving updated node info: {:?}", nodeid);
+
+    // Lets check if the id / num is 0. if so, we're dropping it.
+    if nodeid == 0 {
+        return
+    }
 
     let _ = sqlx::query!(
         r#"
@@ -241,9 +247,9 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
 
         // Insert forward hops path = [destination] + route + [origin]
         let mut forward_path: Vec<u32> = Vec::with_capacity(traceroute.route.len() + 2);
-        forward_path.push(packet.to);
+        forward_path.push(packet.from); // origin
         forward_path.extend(traceroute.route.iter().cloned());
-        forward_path.push(packet.from);
+        forward_path.push(packet.to);   // destination
 
         let forward_edges = forward_path.len().saturating_sub(1);
         let snr_forward_len = traceroute.snr_towards.len();
@@ -252,14 +258,13 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
         for i in 0..insert_count {
             let id = forward_path[i].to_string();
             let neighbour_id = forward_path[i + 1].to_string();
-            // per Meshtastic: snr values are i32 (scaled by 4 if you want dB). You said don't convert.
             let snr = traceroute.snr_towards[i] as f64;
 
             debug!("Forward link {} -> {} : SNR {}", id, neighbour_id, snr);
 
             let _ = sqlx::query!(
                 r#"
-                INSERT INTO NodeNeigbours (id, time, neighbour_id, snr)
+                INSERT INTO NodeNeighbours (id, time, neighbour_id, snr)
                 VALUES (?1, ?2, ?3, ?4)
                 "#,
                 id,
@@ -290,7 +295,7 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
 
             let _ = sqlx::query!(
                 r#"
-                INSERT INTO NodeNeigbours (id, time, neighbour_id, snr)
+                INSERT INTO NodeNeighbours (id, time, neighbour_id, snr)
                 VALUES (?1, ?2, ?3, ?4)
                 "#,
                 id,
@@ -318,7 +323,6 @@ pub async fn new_neighbourinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
 /// Reads the MAP_REPORT_APP Packet, and updates the Location table
 /// Additionally: Updates the Packets table, Nodes table for 'last heard'
 pub async fn new_mapreport(packet: MeshPacket, db: &sqlx::SqlitePool) {
-
 }
 
 /// Reads the TELEMETRY_APP Packet, and updates the NodeTelemetry table
@@ -327,7 +331,174 @@ pub async fn new_telemetry(packet: MeshPacket, db: &sqlx::SqlitePool) {
     // Decode payload bytes to a DeviceMetrics Package
     if let Some(Decoded(data)) = packet.payload_variant {
         let buf = Bytes::from(data.payload);
-        let devicemetrics = DeviceMetrics::decode(buf).unwrap();
-        debug!("DeviceMetrics Decoded? {:?}", devicemetrics);
+
+        // Since TELEMETRY_APP can be 5 different variants.
+        match Telemetry::decode(buf) {
+            Ok(telemetry) => {
+                // Do stuff!
+                let node_id = packet.from;
+                let time = telemetry.time;
+
+                // Match the variants
+                match telemetry.variant {
+                    Some(Variant::DeviceMetrics(dev)) => {
+                        let battery_level = dev.battery_level;
+                        let voltage = dev.voltage;
+                        let channel_utilization = dev.channel_utilization;
+                        let air_util_tx = dev.air_util_tx;
+                        let uptime_seconds = dev.uptime_seconds;
+
+                        // Insert into Nodes table
+                        let _ = sqlx::query!(
+                            r#"
+                            INSERT INTO Node (num, battery_level, voltage, channel_util, airutiltx, uptime)
+                            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                            ON CONFLICT(num) DO UPDATE SET
+                                battery_level=excluded.battery_level,
+                                voltage=excluded.voltage,
+                                channel_util=excluded.channel_util,
+                                airutiltx=excluded.airutiltx,
+                                uptime=excluded.uptime
+                            "#,
+                            packet.from,
+                            battery_level,
+                            voltage,
+                            channel_utilization,
+                            air_util_tx,
+                            uptime_seconds
+                        )
+                        .execute(db)
+                        .await;
+
+                        // Insert into NodeTelemetry
+                        let _ = sqlx::query!(
+                            r#"
+                            INSERT INTO NodeTelemetry (id, time, battery_level, voltage, channel_util, airutiltx)
+                            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                            "#,
+                            packet.from,
+                            packet.rx_time,
+                            battery_level,
+                            voltage,
+                            channel_utilization,
+                            air_util_tx
+                        )
+                        .execute(db)
+                        .await;
+
+                        debug!("Added DeviceMetrics to DB");
+                    }
+                    Some(Variant::EnvironmentMetrics(env)) => {
+                        // Extract fields
+                        let temperature = env.temperature;
+                        let relative_humidity = env.relative_humidity;
+                        let barometric_pressure = env.barometric_pressure;
+                        let gas_resistance = env.gas_resistance;
+                        let iaq = env.iaq;
+                        let distance = env.distance;
+                        let lux = env.lux;
+                        let white_lux = env.white_lux;
+                        let wind_direction = env.wind_direction;
+                        let wind_speed = env.wind_speed;
+                        let wind_gust = env.wind_gust;
+                        let wind_lull = env.wind_lull;
+                        let radiation = env.radiation;
+                        let rainfall_1h = env.rainfall_1h;
+                        let rainfall_24h = env.rainfall_24h;
+                        
+                        // Insert into NodeTelemetry
+                        let _ = sqlx::query!(
+                            r#"
+                            INSERT INTO NodeTelemetry (id, time, temperature, relative_humidity, 
+                                                     barometric_pressure, gas_resistance, iaq, distance, 
+                                                     lux, wind_direction, wind_speed, wind_gust,
+                                                     wind_lull, radiation, rainfall_1h, rainfall_24h)
+                            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                            "#,
+                            packet.from,
+                            packet.rx_time,
+                            temperature,
+                            relative_humidity,
+                            barometric_pressure,
+                            gas_resistance,
+                            iaq,
+                            distance,
+                            lux,
+                            wind_direction,
+                            wind_speed,
+                            wind_gust,
+                            wind_lull,
+                            radiation,
+                            rainfall_1h,
+                            rainfall_24h
+                        )
+                        .execute(db)
+                        .await;
+
+                        debug!("Added EnvironmentMetrics to DB");
+                    }
+                    Some(Variant::AirQualityMetrics(aqm)) => {
+                        // Extract fields
+                        let pm10 = aqm.pm10_standard;
+                        let pm25 = aqm.pm25_standard;
+                        let pm100 = aqm.pm100_standard;
+                        let co2 = aqm.co2;
+
+                        // Insert into NodeTelemetry
+                        let _ = sqlx::query!(
+                            r#"
+                            INSERT INTO NodeTelemetry (id, time, pm10, pm25, pm100, co2)
+                            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                            "#,
+                            packet.from,
+                            packet.rx_time,
+                            pm10,
+                            pm25,
+                            pm100,
+                            co2
+                        )
+                        .execute(db)
+                        .await;
+
+                        debug!("Added AirQualityMetrics to DB");
+                    }
+                    Some(Variant::PowerMetrics(pm)) => {
+                        // This should do nothing, I don't think we really need to handle voltage/current for random nodes.
+                        // It shouldn't be too hard to add though, lmk if someone wants it.
+                    }
+                    Some(Variant::LocalStats(ls)) => {
+                        // This should do nothing, I don't think these are broadcast over lora.
+
+                    }
+                    Some(Variant::HealthMetrics(hm)) => {
+                        // I don't think anyone uses this, but fuck it, why not.
+                        let heart_bpm = hm.heart_bpm;
+                        let sp_o2 = hm.sp_o2;
+                        let body_temperature = hm.temperature;
+                        
+                        // Insert into NodeTelemetry
+                        let _ = sqlx::query!(
+                            r#"
+                            INSERT INTO NodeTelemetry (id, time, heart_bpm, sp_o2, body_temperature)
+                            VALUES (?1, ?2, ?3, ?4, ?5)
+                            "#,
+                            packet.from,
+                            packet.rx_time,
+                            heart_bpm,
+                            sp_o2,
+                            body_temperature
+                        )
+                        .execute(db)
+                        .await;
+
+                        debug!("Added HealthMetrics to DB");
+                    }
+                    None => ()
+                }
+            }
+            Err(e) => {
+                error!("Failed to decode Telemetry: {:?}", e);
+            }
+        }
     }
 }

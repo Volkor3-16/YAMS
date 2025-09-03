@@ -21,6 +21,7 @@ bytes = "1.10.1"
 meshtastic = "0.1.7"
 rocket_db_pools = { version = "0.2.0", features = ["sqlx_sqlite"] }
 sqlx = { version = "0.7.0", features = ["migrate", "sqlite", "macros"] }
+serde_json = "1.0.143"
 
 [build-dependencies]
 built = { version = "0.7.6", features = ["git2", "chrono"] }

@@ -45,7 +45,7 @@ CREATE TABLE NodeTelemetry (
     rainfall_24h REAL,
     pm10 REAL,
     pm25 REAL,
-    PM100 REAL,
+    pm100 REAL,
     co2 REAL,
     heart_bpm INTEGER,
     sp_o2 REAL,
@@ -63,7 +63,7 @@ CREATE TABLE NodeLocation (
 );
 
 -- Stores the Neighbour/routing connections for all nodes
-CREATE TABLE NodeNeigbours (
+CREATE TABLE NodeNeighbours (
     id TEXT,
     time INTEGER,
     neighbour_id TEXT,

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                            INSERT INTO NodeTelemetry (id, time, battery_level, voltage, channel_util, airutiltx)\n                            VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n                            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "1a82102f0046063409f9726e4b821ab90c71d139cd265737b1ccf66c8a06bd84"
+}
