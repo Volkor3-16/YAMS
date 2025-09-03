@@ -19,18 +19,14 @@ pub async fn connect_mqtt(db_pool: YAMSDatabase) {
 
     debug!("Listening to MQTT: {}", &CONFIG.mqtt.topic);
 
-    // Main Loop (apparently we're safe from hammering the cpu?!?)
-    // Read a event... somehow... decode the meshtastic packet.... somehow....decide what to do with the packet....somehow...
-    // We'll definitely need to send off the all those steps to async, since this loop needs to be updated constantly!
+    // Main Loop - this loop processes new mqtt packets, and sends them off to the DB.
     loop {
         let notification = eventloop.poll().await.unwrap();
-
 
         // Decode the polled event before sending it out
         match notification {
             rumqttc::Event::Incoming(packet) => {
                 if let rumqttc::Packet::Publish(publish) = packet {
-                    // debug!("MQTT Payload: {:?}",publish.payload);
                     // Decode the payload into a MeshPacket
                     let packet = parse_payload(&publish.payload).await;
 
@@ -55,7 +51,6 @@ pub async fn connect_mqtt(db_pool: YAMSDatabase) {
 pub async fn parse_payload(payload: &Bytes) -> MeshPacket {
     match ServiceEnvelope::decode(payload.clone()) {
         Ok(decoded) => {
-            info!("Decoded MQTT Packet: {:?}", decoded);
             // Lets figure out what we're gonna do with this packet!
             let packet = match decoded.packet {
                 Some(p) => p,

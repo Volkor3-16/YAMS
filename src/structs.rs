@@ -28,15 +28,20 @@ pub struct Node {
 
 // Full Node Information
 // This is used for ALL information about a specific node.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct FullNode {
     pub node: Node,
     pub messages: Vec<Messages>,
     pub location_history: Vec<LocationHistory>,
     pub telemetry: Vec<Telemetry>,
     pub neighbours: Neighbours,
+    pub nodeloudness: NodeLoudness,
 }
 
 /// This is the struct for messages.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct Messages {
     pub id: i64, // Packet ID, not Node ID.
     pub sender: i64,
@@ -46,14 +51,18 @@ pub struct Messages {
     pub reply_id: Option<i64>
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct LocationHistory {
     pub time: i64,
     pub longitude: f64,
     pub latitude: f64,
-    pub altitude: i64,
-    pub precision_bits: i64,
+    pub altitude: Option<i64>,
+    pub precision_bits: Option<i64>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct Telemetry {
     pub time: i64,
     pub battery_level: Option<i64>,
@@ -83,19 +92,36 @@ pub struct Telemetry {
     pub body_temperature: Option<f64>
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct Neighbours {
     pub forward_neighbours: Vec<ForwardNeighbours>,
     pub backward_neighbours: Vec<BackwardNeighbours>,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct ForwardNeighbours {
     pub neighbour_id: i64,
     pub time: i64,
-    pub snr: i64,
+    pub snr: f64,
 }
 
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
 pub struct BackwardNeighbours {
     pub id: i64,
     pub time: i64,
-    pub snr: i64,
+    pub snr: f64,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
+pub struct NodeLoudness {
+    pub text_message: i64,
+    pub position: i64,
+    pub nodeinfo: i64,
+    pub routing: i64,
+    pub telemetry: i64,
+    pub traceroute: i64,
 }

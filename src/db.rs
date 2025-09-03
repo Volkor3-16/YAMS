@@ -26,8 +26,6 @@ pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
     // Lets fix up the db pool now.
     let pool: &sqlx::SqlitePool = &db_pool;
 
-    debug!("Saving updated node info: {:?}", nodeid);
-
     // Lets check if the id / num is 0. if so, we're dropping it.
     if nodeid == 0 {
         return
@@ -49,30 +47,30 @@ pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
     if let Some(Decoded(data)) = packet.payload_variant {
         match data.portnum {
             1 => { // TEXT_MESSAGE_APP
-                info!("New TEXT_MESSAGE_APP: {:?}", data);
+                info!("New TEXT_MESSAGE_APP from {}", packet.from);
                 new_message(packet_clone, pool).await;
             },
             3 => { // POSITION_APP
-                info!("New POSITION_APP: {:?}", data);
+                info!("New POSITION_APP from {}", packet.from);
                 new_position(packet_clone, pool).await;
             },
             4 => { // NODEINFO_APP
-                info!("New NODEINFO_APP: {:?}", data);
+                info!("New NODEINFO_APP from {}", packet.from);
                 new_nodeinfo(packet_clone, pool).await;
             },
             67 => { // TELEMETRY_APP
-                info!("New TELEMETRY_APP: {:?}", data);
+                info!("New TELEMETRY_APP from {}", packet.from);
                 new_telemetry(packet_clone, pool).await;
             },
             70 => { // TRACEROUTE_APP
-                info!("New TRACEROUTE_APP: {:?}", data);
+                info!("New TRACEROUTE_APP from {}", packet.from);
                 new_traceroute(packet_clone, pool).await;
             },
             71 => { // NEIGHBORINFO_APP
-                info!("New NEIGHBORINFO_APP: {:?}", data);
+                info!("New NEIGHBORINFO_APP from {}", packet.from);
             },
             73 => { // MAP_REPORT_APP
-                info!("New MAP_REPORT_APP: {:?}", data);
+                info!("New MAP_REPORT_APP from {}", packet.from);
             }
             _ => { // Do nothing if it's something else.
                 return
@@ -108,7 +106,6 @@ pub async fn new_nodeinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
         // Lets try decoding again with User instead. lol
         match User::decode(buf) {
             Ok(de) => {
-                info!("Protobuf decoded: {:?}",de);
                 // Insert / update Node table with only the fields we have
                 let sql_result = sqlx::query!(
                     r#"
@@ -132,6 +129,8 @@ pub async fn new_nodeinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
                 )
                 .execute(db)
                 .await;
+
+                debug!("Added NodeInfo to DB");
             },
             Err(e) => {
                 info!("Protobuf failed: {:?}", e)
@@ -182,7 +181,7 @@ pub async fn new_message(packet: MeshPacket, db: &sqlx::SqlitePool) {
          .execute(pool)
          .await;
      
-         info!("Saved message from {} to {}", sender, destination);
+         debug!("Saved message from {} to {}", sender, destination);
     }
 }
 
@@ -192,7 +191,6 @@ pub async fn new_position(packet: MeshPacket, db: &sqlx::SqlitePool) {
     if let Some(Decoded(data)) = packet.payload_variant {
         let buf = Bytes::from(data.payload);
         let position = Position::decode(buf).unwrap();
-        debug!("Position Decoded? {:?}", position.altitude);
 
         // Convert Positions to something sane
         let latitude = position.latitude_i.unwrap() as f64 * 1e-7;
@@ -224,7 +222,7 @@ pub async fn new_position(packet: MeshPacket, db: &sqlx::SqlitePool) {
             INSERT INTO NodeLocation (id, time, latitude, longitude, altitude, precision_bits)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
             "#,
-            packet.id,            // Packet from is the 'id'
+            packet.from,            // Packet from is the 'id'
             packet.rx_time,
             latitude,
             longitude,
@@ -233,6 +231,8 @@ pub async fn new_position(packet: MeshPacket, db: &sqlx::SqlitePool) {
         )
         .execute(db)
         .await;
+
+        debug!("Added Position to DB");
     }
 }
 
@@ -243,7 +243,6 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
     if let Some(Decoded(data)) = packet.payload_variant {
         let buf = Bytes::from(data.payload);
         let traceroute = RouteDiscovery::decode(buf).unwrap();
-        debug!("RouteDiscovery Decoded? {:?}", traceroute);
 
         // Insert forward hops path = [destination] + route + [origin]
         let mut forward_path: Vec<u32> = Vec::with_capacity(traceroute.route.len() + 2);
@@ -259,9 +258,6 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
             let id = forward_path[i].to_string();
             let neighbour_id = forward_path[i + 1].to_string();
             let snr = traceroute.snr_towards[i] as f64;
-
-            debug!("Forward link {} -> {} : SNR {}", id, neighbour_id, snr);
-
             let _ = sqlx::query!(
                 r#"
                 INSERT INTO NodeNeighbours (id, time, neighbour_id, snr)
@@ -291,8 +287,6 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
             let neighbour_id = back_path[i + 1].to_string();
             let snr = traceroute.snr_back[i] as f64;
 
-            debug!("Back link {} -> {} : SNR {}", id, neighbour_id, snr);
-
             let _ = sqlx::query!(
                 r#"
                 INSERT INTO NodeNeighbours (id, time, neighbour_id, snr)
@@ -306,6 +300,7 @@ pub async fn new_traceroute(packet: MeshPacket, db: &sqlx::SqlitePool) {
             .execute(db)
             .await;
         }
+        debug!("Added Neighbours to DB");
     }
 }
 

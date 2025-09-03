@@ -1,35 +1,35 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT * FROM NodeLocation WHERE id = ?",
+  "query": "SELECT * FROM Messages WHERE sender = ?",
   "describe": {
     "columns": [
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Int64"
       },
       {
-        "name": "time",
+        "name": "sender",
         "ordinal": 1,
         "type_info": "Int64"
       },
       {
-        "name": "longitude",
+        "name": "destination",
         "ordinal": 2,
-        "type_info": "Float"
-      },
-      {
-        "name": "latitude",
-        "ordinal": 3,
-        "type_info": "Float"
-      },
-      {
-        "name": "altitude",
-        "ordinal": 4,
         "type_info": "Int64"
       },
       {
-        "name": "precision_bits",
+        "name": "time",
+        "ordinal": 3,
+        "type_info": "Int64"
+      },
+      {
+        "name": "message",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "reply_id",
         "ordinal": 5,
         "type_info": "Int64"
       }
@@ -38,13 +38,13 @@
       "Right": 1
     },
     "nullable": [
-      true,
-      true,
-      true,
-      true,
-      true,
+      false,
+      false,
+      false,
+      false,
+      false,
       true
     ]
   },
-  "hash": "c29a0e711795491f3f91c626846899a4300d50734636569c2fe66f933716eac1"
+  "hash": "8b49304fb0112f5bbfa5e12e5b8c6329cba048cfbc5a97042b07ee8ea304c892"
 }

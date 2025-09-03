@@ -1,141 +1,136 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT * FROM NodeTelemetry WHERE id = ?",
+  "query": "SELECT time, battery_level, voltage, channel_util, airutiltx, temperature, relative_humidity, barometric_pressure, gas_resistance, iaq, distance, lux, wind_direction, wind_speed, wind_gust, wind_lull, radiation, rainfall_1h, rainfall_24h, pm10, pm25, pm100, co2, heart_bpm, sp_o2, body_temperature FROM NodeTelemetry WHERE id = ?",
   "describe": {
     "columns": [
       {
-        "name": "id",
-        "ordinal": 0,
-        "type_info": "Text"
-      },
-      {
         "name": "time",
-        "ordinal": 1,
+        "ordinal": 0,
         "type_info": "Int64"
       },
       {
         "name": "battery_level",
-        "ordinal": 2,
+        "ordinal": 1,
         "type_info": "Int64"
       },
       {
         "name": "voltage",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Float"
       },
       {
         "name": "channel_util",
-        "ordinal": 4,
+        "ordinal": 3,
         "type_info": "Float"
       },
       {
         "name": "airutiltx",
-        "ordinal": 5,
+        "ordinal": 4,
         "type_info": "Float"
       },
       {
         "name": "temperature",
-        "ordinal": 6,
+        "ordinal": 5,
         "type_info": "Float"
       },
       {
         "name": "relative_humidity",
-        "ordinal": 7,
+        "ordinal": 6,
         "type_info": "Float"
       },
       {
         "name": "barometric_pressure",
-        "ordinal": 8,
+        "ordinal": 7,
         "type_info": "Float"
       },
       {
         "name": "gas_resistance",
-        "ordinal": 9,
+        "ordinal": 8,
         "type_info": "Float"
       },
       {
         "name": "iaq",
-        "ordinal": 10,
+        "ordinal": 9,
         "type_info": "Int64"
       },
       {
         "name": "distance",
-        "ordinal": 11,
+        "ordinal": 10,
         "type_info": "Float"
       },
       {
         "name": "lux",
-        "ordinal": 12,
+        "ordinal": 11,
         "type_info": "Float"
       },
       {
         "name": "wind_direction",
-        "ordinal": 13,
+        "ordinal": 12,
         "type_info": "Float"
       },
       {
         "name": "wind_speed",
-        "ordinal": 14,
+        "ordinal": 13,
         "type_info": "Float"
       },
       {
         "name": "wind_gust",
-        "ordinal": 15,
+        "ordinal": 14,
         "type_info": "Float"
       },
       {
         "name": "wind_lull",
-        "ordinal": 16,
+        "ordinal": 15,
         "type_info": "Float"
       },
       {
         "name": "radiation",
-        "ordinal": 17,
+        "ordinal": 16,
         "type_info": "Float"
       },
       {
         "name": "rainfall_1h",
-        "ordinal": 18,
+        "ordinal": 17,
         "type_info": "Float"
       },
       {
         "name": "rainfall_24h",
-        "ordinal": 19,
+        "ordinal": 18,
         "type_info": "Float"
       },
       {
         "name": "pm10",
-        "ordinal": 20,
+        "ordinal": 19,
         "type_info": "Float"
       },
       {
         "name": "pm25",
-        "ordinal": 21,
+        "ordinal": 20,
         "type_info": "Float"
       },
       {
         "name": "pm100",
-        "ordinal": 22,
+        "ordinal": 21,
         "type_info": "Float"
       },
       {
         "name": "co2",
-        "ordinal": 23,
+        "ordinal": 22,
         "type_info": "Float"
       },
       {
         "name": "heart_bpm",
-        "ordinal": 24,
+        "ordinal": 23,
         "type_info": "Int64"
       },
       {
         "name": "sp_o2",
-        "ordinal": 25,
+        "ordinal": 24,
         "type_info": "Float"
       },
       {
         "name": "body_temperature",
-        "ordinal": 26,
+        "ordinal": 25,
         "type_info": "Float"
       }
     ],
@@ -143,8 +138,7 @@
       "Right": 1
     },
     "nullable": [
-      true,
-      true,
+      false,
       true,
       true,
       true,
@@ -172,5 +166,5 @@
       true
     ]
   },
-  "hash": "026ca2ef4f2500e36c6dab2f72eca1454d4c90ec34ecf84021bcabfd7a46ea50"
+  "hash": "31cee9f68667003b1aab8a53962da20e29fe736dd4dd55f29733cdeeebdb55a6"
 }

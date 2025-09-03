@@ -1,12 +1,12 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT * FROM NodeNeighbours WHERE neighbour_id = ?",
+  "query": "SELECT id, time, snr FROM NodeNeighbours WHERE neighbour_id = ?",
   "describe": {
     "columns": [
       {
         "name": "id",
         "ordinal": 0,
-        "type_info": "Text"
+        "type_info": "Int64"
       },
       {
         "name": "time",
@@ -14,13 +14,8 @@
         "type_info": "Int64"
       },
       {
-        "name": "neighbour_id",
-        "ordinal": 2,
-        "type_info": "Text"
-      },
-      {
         "name": "snr",
-        "ordinal": 3,
+        "ordinal": 2,
         "type_info": "Float"
       }
     ],
@@ -28,11 +23,10 @@
       "Right": 1
     },
     "nullable": [
-      true,
-      true,
-      true,
-      true
+      false,
+      false,
+      false
     ]
   },
-  "hash": "2ac17d0337c724e49cf69dea857dcb5051121df87ce7406c1e5049f7e6b3c676"
+  "hash": "3835c923cdb2fb871bb08464ef48477d333fb704dce06fb81087b23c3c4bd51d"
 }

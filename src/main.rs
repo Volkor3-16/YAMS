@@ -16,7 +16,7 @@ mod db;
 mod mqtt;
 mod structs;
 
-use crate::config::AppConfig;
+use crate::{config::AppConfig, structs::{FullNode, Neighbours, Node, NodeLoudness}};
 
 // Setup the config globally because I can't figure out how to pass it to functions I don't call directly.
 // This is evaluated at runtime, and not compilation. \o/
@@ -48,7 +48,7 @@ struct YAMSDatabase(sqlx::SqlitePool);
 // API
 //
 
-// Lists all nodes, and their basic info.
+/// Lists all nodes, and their basic info.
 #[get("/api/nodes")]
 async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
     let rows = sqlx::query_as!(structs::Node, "SELECT * FROM Node")
@@ -56,7 +56,6 @@ async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
         .await
         .unwrap();
 
-    debug!("Nodes: {:?}", rows);
     let string = serde_json::to_string(&rows).unwrap();
     string
 }
@@ -67,12 +66,12 @@ async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
 async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
     // Retrieve the basic node info
     let nodeinfo = sqlx::query_as!(structs::Node, "SELECT * FROM Node WHERE num = ?", nodeid)
-        .fetch_all(&mut **db)
+        .fetch_one(&mut **db)
         .await
         .unwrap();
 
     // Look for Messages from the node
-    let messages = sqlx::query_as!(structs::Messages, "SELECT id, sender, destination, time, message, reply_id FROM Messages WHERE sender = ?", nodeid)
+    let messages = sqlx::query_as!(structs::Messages, "SELECT * FROM Messages WHERE sender = ?", nodeid)
         .fetch_all(&mut **db)
         .await
         .unwrap();
@@ -84,28 +83,61 @@ async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
         .unwrap();
 
     // Look for Telemetry from the node
-    let telemetry = sqlx::query_as!(structs::Telemetry, "SELECT * FROM NodeTelemetry WHERE id = ?", nodeid)
+    let telemetry = sqlx::query_as!(structs::Telemetry, "SELECT time, battery_level, voltage, channel_util, airutiltx, temperature, relative_humidity, barometric_pressure, gas_resistance, iaq, distance, lux, wind_direction, wind_speed, wind_gust, wind_lull, radiation, rainfall_1h, rainfall_24h, pm10, pm25, pm100, co2, heart_bpm, sp_o2, body_temperature FROM NodeTelemetry WHERE id = ?", nodeid)
         .fetch_all(&mut **db)
         .await
         .unwrap();
 
     // Look for the Nodes Neighbours
-    let forward_neighbours = sqlx::query_as!(structs::ForwardNeighbours, "SELECT * FROM NodeNeighbours WHERE id = ?", nodeid)
+    // We need to get both forward and backward separately.
+    let forward_neighbours = sqlx::query_as!(structs::ForwardNeighbours, "SELECT neighbour_id, time, snr FROM NodeNeighbours WHERE id = ?", nodeid)
         .fetch_all(&mut **db)
         .await
         .unwrap();
-    let backward_neighbours = sqlx::query_as!(structs::BackwardNeighbours, "SELECT * FROM NodeNeighbours WHERE neighbour_id = ?", nodeid)
+    let backward_neighbours = sqlx::query_as!(structs::BackwardNeighbours, "SELECT id, time, snr FROM NodeNeighbours WHERE neighbour_id = ?", nodeid)
         .fetch_all(&mut **db)
         .await
         .unwrap();
 
-    // Calculate the 'loudness' of the node (Packets % and datatype breakdown
-    
+    let neighbours = Neighbours {
+        forward_neighbours,
+        backward_neighbours
+    };
+
+    // Calculate the 'loudness' of the node (Packets % and datatype breakdown)
+    let packets = sqlx::query!(
+            r#"
+            SELECT packet_type, COUNT(*) as count
+            FROM Packets 
+            WHERE sender = ?
+            GROUP BY packet_type
+            "#,
+            nodeid
+        )
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    let loudness = NodeLoudness { 
+        text_message: 0, 
+        position: 0, 
+        nodeinfo: 0, 
+        routing: 0, 
+        telemetry: 0, 
+        traceroute: 0 
+    };
 
     // debug!("Nodes: {:?}", rows);
-    // let string = serde_json::to_string(&rows).unwrap();
-    // string
-    "not-implemented".to_string()
+    let fullnode = FullNode { 
+        node: nodeinfo, 
+        messages, 
+        location_history, 
+        telemetry, 
+        neighbours, 
+        nodeloudness: loudness
+    };
+    let string = serde_json::to_string(&fullnode).unwrap();
+    string
 }
 
 #[rocket::main]
