@@ -13,7 +13,7 @@
 
 **Y**et **A**nother **M**eshtastic **S**erver
 
-
+[I'd recommend mashing your yams! (Check out the egui frontend for this server)](https://git.volkor.me/Volkor/mash)
 
 ## What it does (currently)
 
@@ -39,14 +39,14 @@ Rough order of how much I want to add support.
 - [ ] Backend API Program
   - [ ] Templating for a cool javashit dashboard
     - I'm not doing this (yet?), I'm focusing on the egui version and will compile to webasm.
-    - If some community want to have a dashboard, with custom whatever, it should* be easy.
+    - If some community wants to have a dashboard, with custom whatever, it should* be easy.
 - [ ] Serves a nice egui frontend that uses said api.
 
 ## Installation
 
 You can install this multiple ways.
 
-### Docker (this does not work yet)
+### Docker (this does not work yet lol)
 
 1. use `/docs/docker-compose.yaml`
 2. `docker compose up -d` to run it
