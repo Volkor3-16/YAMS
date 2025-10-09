@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n                            INSERT INTO Node (num, battery_level, voltage, channel_util, airutiltx, uptime)\n                            VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n                            ON CONFLICT(num) DO UPDATE SET\n                                battery_level=excluded.battery_level,\n                                voltage=excluded.voltage,\n                                channel_util=excluded.channel_util,\n                                airutiltx=excluded.airutiltx,\n                                uptime=excluded.uptime\n                            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "b5ecb3e3be8e1242533552ac187b1fce91104e54884697bf9794c4f77dd807ee"
+}

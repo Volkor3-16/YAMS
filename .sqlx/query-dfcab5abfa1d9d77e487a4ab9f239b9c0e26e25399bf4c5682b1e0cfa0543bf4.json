@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT INTO NodeLocation (id, time, latitude, longitude, altitude, precision_bits)\n            VALUES (?1, ?2, ?3, ?4, ?5, ?6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "dfcab5abfa1d9d77e487a4ab9f239b9c0e26e25399bf4c5682b1e0cfa0543bf4"
+}

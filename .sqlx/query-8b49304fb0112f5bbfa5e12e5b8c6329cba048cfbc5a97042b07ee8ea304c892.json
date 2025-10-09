@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT * FROM Messages WHERE sender = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Int64"
+      },
+      {
+        "name": "sender",
+        "ordinal": 1,
+        "type_info": "Int64"
+      },
+      {
+        "name": "destination",
+        "ordinal": 2,
+        "type_info": "Int64"
+      },
+      {
+        "name": "time",
+        "ordinal": 3,
+        "type_info": "Int64"
+      },
+      {
+        "name": "message",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "reply_id",
+        "ordinal": 5,
+        "type_info": "Int64"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "8b49304fb0112f5bbfa5e12e5b8c6329cba048cfbc5a97042b07ee8ea304c892"
+}

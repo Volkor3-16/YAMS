@@ -6,8 +6,7 @@ pub struct AppConfig {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub logging: LoggingConfig,
-    pub meshconfig: MeshConfig,
-    pub gui: GuiConfig,
+    pub mqtt: MqttConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -30,46 +29,15 @@ pub struct LoggingConfig {
 
 /// Holds the config for the meshtastic node.
 #[derive(Debug, Clone, Deserialize)]
-pub struct MeshConfig {
-    pub connection_type: ConnectionType,
-    pub serial_port: Option<String>,
+pub struct MqttConfig {
     pub ip: String,
-    pub port: u16
-}
-
-/// Enum to define the connection type, defaulting to TCP
-#[derive(Default, Debug, Clone, Deserialize)]
-pub enum ConnectionType {
-    #[default]
-    Tcp,
-    Serial,
-    Mqtt,
-}
-
-
-/// Holds the config for the GUI
-#[derive(Debug, Clone, Deserialize)]
-pub struct GuiConfig {
-    pub units: String
-}
-
-impl GuiConfig {
-    pub fn get_unit_shorthand(&self) -> Option<&'static str> {
-        match self.units.to_lowercase().as_str() {
-            "centimeters" => Some("cm"),
-            "meters" => Some("m"),
-            "kilometers" => Some("km"),
-            "inches" => Some("inch"),
-            "feet" => Some("ft"),
-            "yards" => Some("yd"),
-            "miles" => Some("mi"),
-            _ => None,
-        }
-    }
+    pub port: u16,
+    pub username: String,
+    pub password: String,
+    pub topic: String,
 }
 
 // Defaults
-
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
@@ -95,21 +63,14 @@ impl Default for LoggingConfig {
     }
 }
 
-impl Default for MeshConfig {
+impl Default for MqttConfig {
     fn default() -> Self {
         Self {
-            connection_type: ConnectionType::Tcp,
-            serial_port: None,
-            ip: "192.168.1.2".to_string(),
-            port: 4403,
-        }
-    }
-}
-
-impl Default for GuiConfig {
-    fn default() -> Self {
-        Self {
-            units: "Kilometers".to_string()
+            ip: "mqtt.meshtastic".to_string(),
+            port: 1883,
+            username: "meshdev".to_string(),
+            password: "large4cats".to_string(),
+            topic: "msh/ANZ/#".to_string(),
         }
     }
 }

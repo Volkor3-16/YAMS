@@ -1,0 +1,44 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT time, longitude, latitude, altitude, precision_bits FROM NodeLocation WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "time",
+        "ordinal": 0,
+        "type_info": "Int64"
+      },
+      {
+        "name": "longitude",
+        "ordinal": 1,
+        "type_info": "Float"
+      },
+      {
+        "name": "latitude",
+        "ordinal": 2,
+        "type_info": "Float"
+      },
+      {
+        "name": "altitude",
+        "ordinal": 3,
+        "type_info": "Int64"
+      },
+      {
+        "name": "precision_bits",
+        "ordinal": 4,
+        "type_info": "Int64"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "72810a4e785c71468e325d3fcf7cf5071fc701ec9f08b588824907db8d8c2574"
+}

@@ -1,21 +1,22 @@
-use std::{env, process};
+#[macro_use] extern crate rocket;
 
+use std::env;
 use figment::{Figment, providers::{Format, Toml, Env}};
-
 use lazy_static::lazy_static;
-use meshtastic::api::StreamApi;
-use meshtastic::utils;
+use meshtastic::protobufs::PortNum;
+use rocket::{fairing::AdHoc, fs::{relative, FileServer}};
+use rocket::tokio;
+use rocket_db_pools::{Connection, Database};
+use log::{debug, info};
+use tracing_subscriber::{fmt, EnvFilter};
+use tracing_subscriber::prelude::*;
 
-use packets::parse;
-use log::{error, warn, info, debug, trace};
-
-mod nodes;
-mod packets;
-mod db;
 mod config;
-mod gui;
+mod db;
+mod mqtt;
+mod structs;
 
-use crate::config::AppConfig;
+use crate::{config::AppConfig, structs::{FullNode, Neighbours, NodeLoudness}};
 
 // Setup the config globally because I can't figure out how to pass it to functions I don't call directly.
 // This is evaluated at runtime, and not compilation. \o/
@@ -24,7 +25,7 @@ lazy_static! {
     pub static ref CONFIG: AppConfig = {
         let config = Figment::new()
             .merge(Toml::file("config.toml"))
-            .merge(Env::prefixed("yamm_"))
+            .merge(Env::prefixed("yams_"))
             .extract()
             .unwrap_or_default();
         info!("Loaded Config!");
@@ -33,79 +34,152 @@ lazy_static! {
     };
 }
 
-async fn run_server() {
-    // Start Logging
-    colog::init();
-
-    // set up new connection
-    let stream_api = StreamApi::new();
-
-    // Different connection types have different setups.
-    match &CONFIG.meshconfig.connection_type {
-        config::ConnectionType::Tcp => {
-            // Build the tcp stream object from config.
-            let address = &CONFIG.meshconfig.ip;
-            let port = &CONFIG.meshconfig.port.to_string();
-            let tcp = format!("{}:{}", address, port);
-
-            // Connect over TCP
-            let tcp_stream = utils::stream::build_tcp_stream(tcp).await.expect("Invalid TCP Stream");
-            let (mut decoded_listener, stream_api) = stream_api.connect(tcp_stream).await;
-            let config_id = utils::generate_rand_id();
-            let stream_api = stream_api.configure(config_id).await.expect("Invalid Stream Config");
-
-            // Read loop, exit with Ctrl+C or disconnecting node.
-            while let Some(decoded) = decoded_listener.recv().await {
-                // New Message!
-                debug!("Received: {:?}", decoded);
-                // Parse message
-                parse(&decoded);
-            }
-        
-            // Note that in this specific example, this will only be called when
-            // the radio is disconnected, as the above loop will never exit.
-            // Typically you would allow the user to manually kill the loop,
-            // for example with tokio::select!.
-            let _stream_api = stream_api.disconnect().await.expect("Failed to disconnect stream");
-        },
-        config::ConnectionType::Serial => {
-            let available_ports = utils::stream::available_serial_ports().expect("Couldn't find serial ports");
-            info!("Available ports, please set in config.: {:?}", available_ports);
-            todo!("Not yet Implemented. See https://git.volkor.me/Volkor/yamm/-/issues/2")
-        },
-        config::ConnectionType::Mqtt => {
-            todo!("Not yet Implemented. See https://git.volkor.me/Volkor/yamm/-/issues/3")
-        },
-    }
+#[get("/")]
+fn index() -> &'static str {
+    "We should probably serve the dashboard here lmao."
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Do we run a server or gui?
-    let args: Vec<String> = env::args().collect();
+#[derive(Database)]
+#[derive(Clone)]
+#[database("yamsmesh")]
+struct YAMSDatabase(sqlx::SqlitePool);
 
-    // display help on no args, exit.
-    if args.len() < 2 {
-        println!("Usage: yams <mode>");
-        println!("Modes: 'server', 'gui'");
-        process::exit(1);
-    }
+//
+// API
+//
 
-    // match on gui or server
-    match args[1].as_str() {
-        "server" => run_server().await,
-        "gui" => gui::run_gui().await.expect("uh oh"),
-        _ => {
-            eprintln!("Unknown mode: {}", args[1]);
-            println!("Usage: yams <mode>");
-            println!("Modes: 'server', 'gui'");
-            process::exit(1);
-        }
-    }
+/// Lists all nodes, and their basic info.
+#[get("/api/nodes")]
+async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
+    let rows = sqlx::query_as!(structs::Node, "SELECT * FROM Node")
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
 
-    Ok(())
+    serde_json::to_string(&rows).unwrap()
 }
 
-pub mod built_info {
-    include!(concat!(env!("OUT_DIR"), "/built.rs"));
+/// Lists all the info for a specific node.
+/// This checks all tables for ALL Data with the nodeid.
+#[get("/api/nodes/<nodeid>")]
+async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
+    // Retrieve the basic node info
+    let nodeinfo = sqlx::query_as!(structs::Node, "SELECT * FROM Node WHERE num = ?", nodeid)
+        .fetch_one(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Messages from the node
+    let messages = sqlx::query_as!(structs::Messages, "SELECT * FROM Messages WHERE sender = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Location History from the node
+    let location_history = sqlx::query_as!(structs::LocationHistory, "SELECT time, longitude, latitude, altitude, precision_bits FROM NodeLocation WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for Telemetry from the node
+    let telemetry = sqlx::query_as!(structs::Telemetry, "SELECT time, battery_level, voltage, channel_util, airutiltx, temperature, relative_humidity, barometric_pressure, gas_resistance, iaq, distance, lux, wind_direction, wind_speed, wind_gust, wind_lull, radiation, rainfall_1h, rainfall_24h, pm10, pm25, pm100, co2, heart_bpm, sp_o2, body_temperature FROM NodeTelemetry WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    // Look for the Nodes Neighbours
+    // We need to get both forward and backward separately.
+    let forward_neighbours = sqlx::query_as!(structs::ForwardNeighbours, "SELECT neighbour_id, time, snr FROM NodeNeighbours WHERE id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+    let backward_neighbours = sqlx::query_as!(structs::BackwardNeighbours, "SELECT id, time, snr FROM NodeNeighbours WHERE neighbour_id = ?", nodeid)
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    let neighbours = Neighbours {
+        forward_neighbours,
+        backward_neighbours
+    };
+
+    // Calculate the 'loudness' of the node (Packets % and datatype breakdown)
+    let packets = sqlx::query!(
+            r#"
+            SELECT packet_type, COUNT(*) as count
+            FROM Packets 
+            WHERE sender = ?
+            GROUP BY packet_type
+            "#,
+            nodeid
+        )
+        .fetch_all(&mut **db)
+        .await
+        .unwrap();
+
+    let mut loudness = NodeLoudness { 
+        text_message: 0, 
+        position: 0, 
+        nodeinfo: 0, 
+        routing: 0, 
+        telemetry: 0, 
+        traceroute: 0 
+    };
+
+    // Iterate over the SQL result and update the fields
+    // for row in packets {
+    //     match row.packet_type {
+    //         Some("TEXT_MESSAGE") => loudness.text_message = row.count.unwrap_or(0) as u32,
+    //         Some("POSITION") => loudness.position = row.count.unwrap_or(0) as u32,
+    //         Some("NODEINFO") => loudness.nodeinfo = row.count.unwrap_or(0) as u32,
+    //         Some("ROUTING") => loudness.routing = row.count.unwrap_or(0) as u32,
+    //         Some("TELEMETRY") => loudness.telemetry = row.count.unwrap_or(0) as u32,
+    //         Some("TRACEROUTE") => loudness.traceroute = row.count.unwrap_or(0) as u32,
+    //         _ => {} // Ignore unknown packet types
+    //     }
+    // }
+
+
+    // debug!("Nodes: {:?}", rows);
+    let fullnode = FullNode { 
+        node: nodeinfo, 
+        messages, 
+        location_history, 
+        telemetry, 
+        neighbours, 
+        nodeloudness: loudness
+    };
+    serde_json::to_string(&fullnode).unwrap()
+}
+
+#[rocket::main]
+async fn main() {
+    // Initialize logging
+    tracing_subscriber::registry()
+        .with(fmt::layer().compact())
+        .with(EnvFilter::new(&CONFIG.logging.level))
+        .init();
+
+    // Build the rocket site, but don't launch anything yet.
+    let _rocket = rocket::build()
+        .mount("/", routes![index])
+        .mount("/", routes![nodes])
+        .mount("/", routes![node_id])
+        .mount("/static", FileServer::from(relative!("static"))) // Serve files from ./static/
+        .attach(YAMSDatabase::init()) // Initialises the DB
+        .attach(AdHoc::on_liftoff("MQTT Launcher", |rocket| {
+            Box::pin(async move {
+                // Grab the db_pool during launch
+                let db_pool = YAMSDatabase::fetch(rocket).unwrap().clone();
+                // Lets run some Migrations!
+                info!("Running DB Migrations!");
+                sqlx::migrate!("./migrations").run(&*db_pool).await.expect("Failed to run migrations");
+
+                // Pass it to a new MQTT Client Thread
+                tokio::spawn(async move {
+                    mqtt::connect_mqtt(db_pool).await;
+                });
+            })
+        }))
+        .launch().await;
 }

@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            SELECT packet_type, COUNT(*) as count\n            FROM Packets \n            WHERE sender = ?\n            GROUP BY packet_type\n            ",
+  "describe": {
+    "columns": [
+      {
+        "name": "packet_type",
+        "ordinal": 0,
+        "type_info": "Int64"
+      },
+      {
+        "name": "count",
+        "ordinal": 1,
+        "type_info": "Int64"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1bfc28dd35f3554ca2ca0d80e39ac4d7a13730512b35d521d960a39c85da1f97"
+}

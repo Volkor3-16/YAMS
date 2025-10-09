@@ -1,0 +1,16 @@
+[server]
+host = "0.0.0.0"
+port = 8080
+
+[database]
+db_name = "yamm.db"
+
+[logging]
+level = "yamm=debug,rusqlite=debug,rocket=debug"
+
+[mqtt]
+ip = "mqtt.meshtastic.org"
+port = 1883
+username = "meshdev"
+password = "large4cats"
+topic = "msh/ANZ/#"

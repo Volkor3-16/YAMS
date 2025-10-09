@@ -13,60 +13,40 @@
 
 **Y**et **A**nother **M**eshtastic **S**erver
 
-Inspired slightly by [MeshInfo](https://github.com/MeshAddicts/meshinfo), MeshSense, Network-Managment-Client, and others
-
-I was unhappy with all of these in some way. They're really good for getting a awesome overview. but I'm a bit of a whore for nice stats and data.
-This project serves as all that + a full historical backend of a meshtastic network.
 
 
 ## What it does (currently)
 
 - Logs meshtastic packets
+  - Ignores channels.... sorta. We drop any non-default messages, but save everything else. Should we not save the position data? I'm only really needing this since I want to scrape the NEIGHBOURINFO Packets from my roof node, which doesn't have direct MQTT, so I need to have it broadcast everything on a private channel.
 - Saves them to a database
-- Shows nodes in a ugly egui frontend
-  - Shows distance to the connected node
+- Supports multiple MQTT nodes feeding in. (will duplicate packets/messages/whatever in db... for now)
+  - I haven't actually tested this because a certain someone can't figure out how to connect a node to MQTT.... embarassing.
+- [x] Serves the content in the DB as a nice API
+  - [x] Node List
+  - [x] Node Information
 
 ## What it doesn't (currently)
 Rough order of how much I want to add support.
 
-- [ ] Working tiling UI (in progress!)
-- [ ] Run efficiently
-  - [ ] Don't query the DB for every single frame update... do we load the entire db at once? do we cache/save in ram? idk?
-- [ ] Shows Historical Data as a nice graph
-  - [ ] SNR (both individual neighbours and overall)
-    - RSSI is done per packet, instead of in nodeinfo. this seems... clunky.
-    - We're gonna have to log packets coming directly from neighbours, and store the rssi. it seems like that might be the only way to actually get neighbours?
-    - potentially show helpful guides on why each node is bad quality. (https://sensing-labs.com/f-a-q/a-good-radio-level/) ?
-  - [ ] Messages per day?
-  - [ ] Number of Nodes seen
-  - [ ] Channel Util
-  - [ ] any valid SQLite query?
-  - [ ] Location History
-  - [ ] Battery
-  - [ ] Sensor Statisics
-- [ ] Live Map of positions
-  - [ ] Can we show the potential nodes that don't have GPS?
-  - [ ] Can we use heard traceroutes to map out neighbours in the mesh?
-    - Can we send out some traceroutes every few hours to map it if we don't? (some people don't like meshsense for this reason)
-- [ ] Generates a nice public dashboard (static http, once every hour?)
-- Supports anything other than TCP Connection.
-  - [ ] Bluetooth (how? wtf? i hate bluetooth!)
-  - [ ] Direct Serial (this seems easy?)
-    - Serial support can be cheated, ser2net works fine.
-  - [ ] MQTT for extra nodes?
-- [ ] Lets you send messages/packets
-- [ ] Supports multiple meshtastic nodes
-- Runs meshtastic (you still need a meshtastic device)
-- Runs ON the meshtastic device (you need a separate device)
-  - Maybe in the future we can have this compiled down to wasm, runs in browser and saves the db in browser. hosted on the esp32 itself.
-  - Is it small enough once compiled to wasm?
-  - Is there support for local database saving?
+- [x] Serves the content in the DB as a nice API
+  - [ ] Node Neighbours (rf links between nodes)
+  - [ ] Message Log
+  - [ ] Live Packet streaming
+  - [ ] Node Map data
+  - [ ] Something else???
+
+- [ ] Backend API Program
+  - [ ] Templating for a cool javashit dashboard
+    - I'm not doing this (yet?), I'm focusing on the egui version and will compile to webasm.
+    - If some community want to have a dashboard, with custom whatever, it should* be easy.
+- [ ] Serves a nice egui frontend that uses said api.
 
 ## Installation
 
 You can install this multiple ways.
 
-### Docker
+### Docker (this does not work yet)
 
 1. use `/docs/docker-compose.yaml`
 2. `docker compose up -d` to run it
@@ -90,6 +70,8 @@ AGPL - don't be a dick, keep it open source.
 
 ## Credits
 
-Me
-Me from the past who wrote this idea down
-Me from the future for completing this project (HA!)
+- Audron - without him babying me through every little rust issue, this wouldn't exist.  
+- Current me
+- Past me for writing this down
+- Future me for finishing the project???
+- You for even reading this far.... hell even opening the page.
