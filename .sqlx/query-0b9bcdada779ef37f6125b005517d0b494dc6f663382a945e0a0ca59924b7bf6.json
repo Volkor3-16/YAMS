@@ -1,0 +1,20 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        SELECT user_lname\n        FROM Node\n        WHERE num = ?\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "user_lname",
+        "ordinal": 0,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0b9bcdada779ef37f6125b005517d0b494dc6f663382a945e0a0ca59924b7bf6"
+}

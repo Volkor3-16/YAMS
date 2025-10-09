@@ -2,7 +2,7 @@ use std::time::Duration;
 use bytes::Bytes;
 use rumqttc::{MqttOptions, AsyncClient, QoS};
 use meshtastic::{protobufs::{MeshPacket, ServiceEnvelope}, Message};
-use log::{debug, info, warn, error};
+use log::{debug, error};
 
 use crate::{db, YAMSDatabase, CONFIG};
 
@@ -14,7 +14,7 @@ pub async fn connect_mqtt(db_pool: YAMSDatabase) {
     options.set_keep_alive(Duration::from_secs(60));
 
     // Actually Connect!
-    let (mut client, mut eventloop) = AsyncClient::new(options, 10);
+    let (client, mut eventloop) = AsyncClient::new(options, 10);
     client.subscribe(&CONFIG.mqtt.topic, QoS::AtMostOnce).await.expect("Failed to subscribe to topic");
 
     debug!("Listening to MQTT: {}", &CONFIG.mqtt.topic);
@@ -40,7 +40,7 @@ pub async fn connect_mqtt(db_pool: YAMSDatabase) {
 
                 }
             }
-            rumqttc::Event::Outgoing(outgoing) => {
+            rumqttc::Event::Outgoing(_) => {
                 // We aren't sending shit out. We aren't doing anything here.
             },
         }
@@ -63,7 +63,7 @@ pub async fn parse_payload(payload: &Bytes) -> MeshPacket {
             // Pass this to the decider / logger / 
             packet
         },
-        Err(e) => {
+        Err(_) => {
             //debug!("Failed to decode MQTT Packet (json packet?): {:?}", e);
             Default::default()
         },

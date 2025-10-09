@@ -6,23 +6,41 @@ use serde::{Deserialize, Serialize};
 #[serde(crate = "rocket::serde")]
 pub struct Node {
     pub num: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user_lname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub user_sname: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hw_model: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub is_licensed: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub role: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub battery_level: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub voltage: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub latitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub longitude: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub altitude: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub precision_bits: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_heard: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_heard: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_util: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub airutiltx: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub channel: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub uptime: Option<i64>,
 }
 
@@ -48,6 +66,7 @@ pub struct Messages {
     pub destination: i64,
     pub time: i64,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_id: Option<i64>
 }
 
@@ -57,7 +76,9 @@ pub struct LocationHistory {
     pub time: i64,
     pub longitude: f64,
     pub latitude: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub altitude: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub precision_bits: Option<i64>,
 }
 
@@ -65,30 +86,55 @@ pub struct LocationHistory {
 #[serde(crate = "rocket::serde")]
 pub struct Telemetry {
     pub time: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub battery_level: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub voltage: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub channel_util: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub airutiltx: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub temperature: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub relative_humidity: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub barometric_pressure: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gas_resistance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub iaq: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub distance: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub lux: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wind_direction: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wind_speed: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wind_gust: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wind_lull: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub radiation: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rainfall_1h: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub rainfall_24h: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pm10: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pm25: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pm100: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub co2: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub heart_bpm: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sp_o2: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub body_temperature: Option<f64>
 }
 

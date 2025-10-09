@@ -3,20 +3,20 @@
 use std::env;
 use figment::{Figment, providers::{Format, Toml, Env}};
 use lazy_static::lazy_static;
+use meshtastic::protobufs::PortNum;
 use rocket::{fairing::AdHoc, fs::{relative, FileServer}};
 use rocket::tokio;
 use rocket_db_pools::{Connection, Database};
-use log::{error, debug, info};
-use tracing_subscriber::fmt;
+use log::{debug, info};
+use tracing_subscriber::{fmt, EnvFilter};
 use tracing_subscriber::prelude::*;
-use serde_json::Result;
 
 mod config;
 mod db;
 mod mqtt;
 mod structs;
 
-use crate::{config::AppConfig, structs::{FullNode, Neighbours, Node, NodeLoudness}};
+use crate::{config::AppConfig, structs::{FullNode, Neighbours, NodeLoudness}};
 
 // Setup the config globally because I can't figure out how to pass it to functions I don't call directly.
 // This is evaluated at runtime, and not compilation. \o/
@@ -56,8 +56,7 @@ async fn nodes(mut db: Connection<YAMSDatabase>) -> String {
         .await
         .unwrap();
 
-    let string = serde_json::to_string(&rows).unwrap();
-    string
+    serde_json::to_string(&rows).unwrap()
 }
 
 /// Lists all the info for a specific node.
@@ -118,7 +117,7 @@ async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
         .await
         .unwrap();
 
-    let loudness = NodeLoudness { 
+    let mut loudness = NodeLoudness { 
         text_message: 0, 
         position: 0, 
         nodeinfo: 0, 
@@ -126,6 +125,20 @@ async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
         telemetry: 0, 
         traceroute: 0 
     };
+
+    // Iterate over the SQL result and update the fields
+    // for row in packets {
+    //     match row.packet_type {
+    //         Some("TEXT_MESSAGE") => loudness.text_message = row.count.unwrap_or(0) as u32,
+    //         Some("POSITION") => loudness.position = row.count.unwrap_or(0) as u32,
+    //         Some("NODEINFO") => loudness.nodeinfo = row.count.unwrap_or(0) as u32,
+    //         Some("ROUTING") => loudness.routing = row.count.unwrap_or(0) as u32,
+    //         Some("TELEMETRY") => loudness.telemetry = row.count.unwrap_or(0) as u32,
+    //         Some("TRACEROUTE") => loudness.traceroute = row.count.unwrap_or(0) as u32,
+    //         _ => {} // Ignore unknown packet types
+    //     }
+    // }
+
 
     // debug!("Nodes: {:?}", rows);
     let fullnode = FullNode { 
@@ -136,24 +149,19 @@ async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
         neighbours, 
         nodeloudness: loudness
     };
-    let string = serde_json::to_string(&fullnode).unwrap();
-    string
+    serde_json::to_string(&fullnode).unwrap()
 }
 
 #[rocket::main]
 async fn main() {
-    // Initialise Logging
-    // This overwrote rocket's nice looking logging, why tf does it do that?
-    // Why does rocket not tell me at all how to use their logging?
-    // is it only inside the rocket launch??
-    // do I just have to make this not output the ugliest shit and include colour/emoji/whatever?
-    let log_level = &CONFIG.logging.level;
+    // Initialize logging
     tracing_subscriber::registry()
         .with(fmt::layer().compact())
+        .with(EnvFilter::new(&CONFIG.logging.level))
         .init();
 
     // Build the rocket site, but don't launch anything yet.
-    let rocket = rocket::build()
+    let _rocket = rocket::build()
         .mount("/", routes![index])
         .mount("/", routes![nodes])
         .mount("/", routes![node_id])

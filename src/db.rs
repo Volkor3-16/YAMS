@@ -1,14 +1,11 @@
 use bytes::Bytes;
-use log::{debug, info, warn};
+use log::{debug, info};
 use meshtastic::protobufs::telemetry::Variant;
-use meshtastic::protobufs::{Data, DeviceMetrics, NeighborInfo, Position, RouteDiscovery, ServiceEnvelope, Telemetry, User};
-use meshtastic::protobufs::{admin_message::PayloadVariant, MeshPacket};
+use meshtastic::protobufs::{NeighborInfo, Position, RouteDiscovery, Telemetry, User};
+use meshtastic::protobufs::MeshPacket;
 use meshtastic::protobufs::mesh_packet::PayloadVariant::Decoded;
-use meshtastic::protobufs::{NodeInfo};
 use meshtastic::Message;
-use rocket_db_pools::Database;
 use crate::YAMSDatabase;
-
 
 /// Handles all new packets
 /// Inserts into the live 'stream' for rocket.
@@ -47,30 +44,37 @@ pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
     if let Some(Decoded(data)) = packet.payload_variant {
         match data.portnum {
             1 => { // TEXT_MESSAGE_APP
-                info!("New TEXT_MESSAGE_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New TEXT_MESSAGE_APP from {}", name);
                 new_message(packet_clone, pool).await;
             },
             3 => { // POSITION_APP
-                info!("New POSITION_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New POSITION_APP from {}", name);
                 new_position(packet_clone, pool).await;
             },
             4 => { // NODEINFO_APP
-                info!("New NODEINFO_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New NODEINFO_APP from {}", name);
                 new_nodeinfo(packet_clone, pool).await;
             },
             67 => { // TELEMETRY_APP
-                info!("New TELEMETRY_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New TELEMETRY_APP from {}", name);
                 new_telemetry(packet_clone, pool).await;
             },
             70 => { // TRACEROUTE_APP
-                info!("New TRACEROUTE_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New TRACEROUTE_APP from {}", name);
                 new_traceroute(packet_clone, pool).await;
             },
             71 => { // NEIGHBORINFO_APP
-                info!("New NEIGHBORINFO_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New NEIGHBORINFO_APP from {}", name);
             },
             73 => { // MAP_REPORT_APP
-                info!("New MAP_REPORT_APP from {}", packet.from);
+                let name = get_nodename_from_num(packet.from.into(), pool).await.unwrap();
+                info!("New MAP_REPORT_APP from {}", name);
             }
             _ => { // Do nothing if it's something else.
                 return
@@ -100,14 +104,13 @@ pub async fn new_nodeinfo(packet: MeshPacket, db: &sqlx::SqlitePool) {
 
     // Decode payload bytes to a NodeInfo Package
     if let Some(Decoded(data)) = packet.payload_variant {
-        let payload = &data.payload;
         let buf = Bytes::from(data.payload.clone());
 
         // Lets try decoding again with User instead. lol
         match User::decode(buf) {
             Ok(de) => {
                 // Insert / update Node table with only the fields we have
-                let sql_result = sqlx::query!(
+                let _ = sqlx::query!(
                     r#"
                     INSERT INTO Node (num, user_id, user_lname, user_sname, hw_model, role, is_licensed)
                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
@@ -496,4 +499,26 @@ pub async fn new_telemetry(packet: MeshPacket, db: &sqlx::SqlitePool) {
             }
         }
     }
+}
+
+/// This function reads a given nodenum, and returns it's long name
+/// If it doesn't have a long name, falls back to the nodenum.
+pub async fn get_nodename_from_num(nodenum: i64, db: &sqlx::SqlitePool) -> Option<String> {
+    let result = sqlx::query!(
+        r#"
+        SELECT user_lname
+        FROM Node
+        WHERE num = ?
+        "#,
+        nodenum
+    )
+    .fetch_optional(db)
+    .await
+    .ok()?; // Return None if query fails entirely (e.g., DB error)
+
+    // If user_lname exists, return it; otherwise fallback to the node number
+    Some(match result.and_then(|row| row.user_lname) {
+        Some(name) if !name.is_empty() => name,
+        _ => nodenum.to_string(),
+    })
 }
