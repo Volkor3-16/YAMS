@@ -152,6 +152,42 @@ async fn node_id(mut db: Connection<YAMSDatabase>, nodeid: i64) -> String {
     serde_json::to_string(&fullnode).unwrap()
 }
 
+/// Lists all nodes and their neighbours
+/// This only returns one 'link' per neighbour connection.
+/// and is meant for generating the nodegraph.
+#[get("/api/nodeneighbours")]
+async fn node_neighbours(mut db: Connection<YAMSDatabase>) -> String {
+    let neighbours = sqlx::query_as!(
+        structs::NodeNeighbour,
+        r#"
+        WITH ordered AS (
+            SELECT
+                id,
+                neighbour_id,
+                time,
+                snr,
+                ROW_NUMBER() OVER (
+                    PARTITION BY 
+                        CASE WHEN id < neighbour_id THEN id ELSE neighbour_id END,
+                        CASE WHEN id < neighbour_id THEN neighbour_id ELSE id END
+                    ORDER BY time DESC
+                ) AS rn
+            FROM NodeNeighbours
+        )
+        SELECT id, neighbour_id, time, snr
+        FROM ordered
+        WHERE rn = 1
+        ORDER BY id, neighbour_id;
+        "#
+    )
+    .fetch_all(&mut **db)
+    .await
+    .unwrap();
+
+    trace!("Node Neighbours: {neighbours:?}");
+    serde_json::to_string(&neighbours).unwrap()
+}
+
 #[rocket::main]
 async fn main() {
     // Initialize logging
@@ -165,6 +201,7 @@ async fn main() {
         .mount("/", routes![index])
         .mount("/", routes![nodes])
         .mount("/", routes![node_id])
+        .mount("/", routes![node_neighbours])
         .mount("/static", FileServer::from(relative!("static"))) // Serve files from ./static/
         .attach(YAMSDatabase::init()) // Initialises the DB
         .attach(AdHoc::on_liftoff("MQTT Launcher", |rocket| {

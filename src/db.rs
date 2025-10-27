@@ -28,14 +28,19 @@ pub async fn new_packet(packet: MeshPacket, db_pool: YAMSDatabase) {
         return
     }
 
+    // Convert dec to hex for the node id.
+    let node_id_hex = format!("!{:08x}", nodeid);
+
+    // Update Last Heard (and First Heard if new)
     let _ = sqlx::query!(
         r#"
-        INSERT INTO Node (num, first_heard, last_heard)
-        VALUES (?1, ?2, ?3)
+        INSERT INTO Node (num, user_id, first_heard, last_heard)
+        VALUES (?1, ?2, ?3, ?4)
         ON CONFLICT(num) DO UPDATE SET
             last_heard = excluded.last_heard
         "#,
         nodeid,
+        node_id_hex,
         time,
         time
     ).execute(pool).await;

@@ -171,3 +171,12 @@ pub struct NodeLoudness {
     pub telemetry: i64,
     pub traceroute: i64,
 }
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(crate = "rocket::serde")]
+pub struct NodeNeighbour {
+    pub id: i64,
+    pub neighbour_id: i64,
+    pub time: i64,
+    pub snr: f64,
+}

@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        WITH ordered AS (\n            SELECT\n                id,\n                neighbour_id,\n                time,\n                snr,\n                ROW_NUMBER() OVER (\n                    PARTITION BY \n                        CASE WHEN id < neighbour_id THEN id ELSE neighbour_id END,\n                        CASE WHEN id < neighbour_id THEN neighbour_id ELSE id END\n                    ORDER BY time DESC\n                ) AS rn\n            FROM NodeNeighbours\n        )\n        SELECT id, neighbour_id, time, snr\n        FROM ordered\n        WHERE rn = 1\n        ORDER BY id, neighbour_id;\n        ",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Int64"
+      },
+      {
+        "name": "neighbour_id",
+        "ordinal": 1,
+        "type_info": "Int64"
+      },
+      {
+        "name": "time",
+        "ordinal": 2,
+        "type_info": "Int64"
+      },
+      {
+        "name": "snr",
+        "ordinal": 3,
+        "type_info": "Float"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "498718e197397ca7d408a4fd20b3efd368ace52c4595e5e772a279092e33e4ab"
+}

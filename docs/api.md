@@ -37,6 +37,15 @@ Returns all information needed to show nodes on a map
 - Neighbours
 - Last heard (for colouring)
 
+## Node Neighbours - `/api/nodeneighbours`
+
+Returns all the (latest, unique) neighbour links for all nodes. This is used for making a node graph.
+
+- Node ID
+- Neighbour ID
+- Time
+- SNR
+
 
 ## Packets by Time - `/api/packets`
 

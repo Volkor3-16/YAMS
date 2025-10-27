@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n        INSERT INTO Node (num, user_id, first_heard, last_heard)\n        VALUES (?1, ?2, ?3, ?4)\n        ON CONFLICT(num) DO UPDATE SET\n            last_heard = excluded.last_heard\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 4
+    },
+    "nullable": []
+  },
+  "hash": "53ddeec4fe54aaf1439933b66c4c5ab3bdca801000222925b47ba8027a0b1238"
+}
